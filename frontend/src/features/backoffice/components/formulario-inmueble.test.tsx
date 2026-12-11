@@ -38,6 +38,7 @@ const DETALLE: InmuebleDetalle = {
   destacado: false,
   createdAt: '2026-10-01T10:00:00Z',
   updatedAt: '2026-10-02T10:00:00Z',
+  media: [],
 };
 
 /** Rellena el form mínimo VÁLIDO (lo demás opcional). */
