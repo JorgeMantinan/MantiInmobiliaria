@@ -75,14 +75,15 @@ public class GlobalExceptionHandler {
 
     /**
      * El stream contado de {@code BodySizeLimitFilter} detectó al LEER el
-     * cuerpo que supera los 256 KiB (cierra el hueco chunked, sin
-     * {@code Content-Length}). Mismo type que el rechazo por cabecera.
+     * cuerpo que supera el máximo (256 KiB; 512 MB en la ruta de upload de la
+     * galería). Mismo type que el rechazo por cabecera; el detalle lleva el
+     * límite que corresponde a esa ruta.
      */
     @ExceptionHandler(PayloadTooLargeException.class)
-    public ProblemDetail cuerpoDemasiadoGrande(HttpServletRequest request) {
+    public ProblemDetail cuerpoDemasiadoGrande(PayloadTooLargeException e, HttpServletRequest request) {
         return Problems.crear(HttpStatus.CONTENT_TOO_LARGE, "payload-too-large",
                 "Cuerpo demasiado grande",
-                "El cuerpo de la petición supera el máximo permitido (256 KiB)", request);
+                PayloadTooLargeException.mensajeDe(e.maximoBytes()), request);
     }
 
     /**

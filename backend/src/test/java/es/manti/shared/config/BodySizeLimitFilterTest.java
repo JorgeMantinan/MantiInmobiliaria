@@ -18,6 +18,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Límite de tamaño de cuerpo (pre-release): {@code Content-Length} declarado
  * por encima de 256 KiB → 413 ProblemDetail ({@code payload-too-large}) antes
  * de llegar al controlador. Sin la cabecera (chunked) la petición pasa.
+ *
+ * <p>Issue #18: la ruta de upload de la galería es la ÚNICA exenta, con su
+ * propio tope de 512 MB; el resto (multipart incluido) sigue cortado a 256 KiB.</p>
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -68,15 +71,70 @@ class BodySizeLimitFilterTest {
                         .value("https://api.manti.dev/problems/payload-too-large"));
     }
 
-    /** multipart/* queda exento del filtro (futuro upload de fotos). */
+    /**
+     * SIN la exención genérica de multipart (issue #18): fuera de la ruta de
+     * upload, un multipart con {@code Content-Length} gigante también se corta
+     * a 256 KiB. Antes de este cambio todo multipart pasaba sin medir.
+     */
     @Test
-    void multipart_conContentLengthGrande_noDevuelve413() throws Exception {
+    void multipartFueraDeUpload_conContentLengthGrande_devuelve413() throws Exception {
         mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.MULTIPART_FORM_DATA)
                         .header(HttpHeaders.CONTENT_LENGTH, "999999")
                         .content(new byte[1_000]))
-                // Pasa el filtro; el login no admite multipart → 415, no 413
-                .andExpect(status().isUnsupportedMediaType());
+                // Cortado por el filtro ANTES de llegar al controlador
+                .andExpect(status().isContentTooLarge())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(413))
+                .andExpect(jsonPath("$.type")
+                        .value("https://api.manti.dev/problems/payload-too-large"));
+    }
+
+    /**
+     * La ÚNICA ruta exenta del techo de 256 KiB (issue #18): por encima de su
+     * propio tope de 512 MB el filtro devuelve 413 con ESE límite en el detalle.
+     */
+    @Test
+    void upload_conContentLengthDe600MB_devuelve413ConTopeDe512MB() throws Exception {
+        mockMvc.perform(post("/api/v1/admin/inmuebles/1/media/upload")
+                        .contentType(MediaType.MULTIPART_FORM_DATA)
+                        .header(HttpHeaders.CONTENT_LENGTH, "600000000")
+                        .content(new byte[10]))
+                .andExpect(status().isContentTooLarge())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type")
+                        .value("https://api.manti.dev/problems/payload-too-large"))
+                .andExpect(jsonPath("$.detail").value(
+                        "El cuerpo de la petición supera el máximo permitido (512 MB)"));
+    }
+
+    /**
+     * Mismo endpoint por DEBAJO del tope: el filtro lo deja pasar y la petición
+     * sigue su cadena (aquí sin token → 401 del recurso admin, nunca 413).
+     */
+    @Test
+    void upload_conContentLengthDe400MB_noEsCortadoPorElFiltro() throws Exception {
+        mockMvc.perform(post("/api/v1/admin/inmuebles/1/media/upload")
+                        .contentType(MediaType.MULTIPART_FORM_DATA)
+                        .header(HttpHeaders.CONTENT_LENGTH, "400000000")
+                        .content(new byte[10]))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    /**
+     * La exención es ESTRICTA del patrón: con un id no numérico la ruta NO es
+     * la de upload y vuelve el límite genérico de 256 KiB.
+     */
+    @Test
+    void upload_conIdNoNumerico_noEstaExento_devuelve413() throws Exception {
+        mockMvc.perform(post("/api/v1/admin/inmuebles/abc/media/upload")
+                        .contentType(MediaType.MULTIPART_FORM_DATA)
+                        .header(HttpHeaders.CONTENT_LENGTH, "999999")
+                        .content(new byte[10]))
+                .andExpect(status().isContentTooLarge())
+                .andExpect(jsonPath("$.type")
+                        .value("https://api.manti.dev/problems/payload-too-large"));
     }
 
     /** Sin Content-Length declarada (chunked) el filtro deja pasar la petición:
