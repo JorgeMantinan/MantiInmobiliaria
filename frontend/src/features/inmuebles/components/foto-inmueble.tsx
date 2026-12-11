@@ -18,7 +18,7 @@ type FotoInmuebleProps = Readonly<{
  * procedente de datos de la API — `javascript:`, `data:`, `http:`, `//evil.com/…`
  * — se rechaza y se trata como "sin imagen".
  */
-export function esRutaFotoSegura(src: string | null): boolean {
+export function esRutaFotoSegura(src: string | null): src is string {
   if (src === null) return false;
   if (src.startsWith('/media/')) return true;
   return /^https:\/\//i.test(src);

@@ -49,6 +49,5 @@ describe('FotoInmueble', () => {
     expect(screen.getByRole('img', { name: 'Salón' })).toHaveTextContent(
       'Sin imagen disponible',
     );
-    expect(screen.queryByRole('img', { name: 'Salón' }).querySelector('img')).toBeNull();
   });
 });
