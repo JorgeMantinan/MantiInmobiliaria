@@ -52,6 +52,8 @@ export type InmuebleResumen = Readonly<{
   provincia: string;
   imagenUrl: string | null;
   destacado: boolean;
+  /** Número de fotos de la galería; el badge sólo se pinta si es > 0. */
+  totalFotos: number;
   lat: number;
   lng: number;
   createdAt: string;

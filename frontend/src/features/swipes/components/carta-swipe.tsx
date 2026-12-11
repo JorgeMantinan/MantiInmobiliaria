@@ -113,6 +113,11 @@ function ContenidoCarta({ inmueble }: ContenidoCartaProps) {
           <span className="rounded-md border border-borde px-2 py-0.5">
             {ETIQUETAS_TIPO[inmueble.tipo]}
           </span>
+          {inmueble.totalFotos > 0 ? (
+            <span className="rounded-md border border-borde px-2 py-0.5">
+              {inmueble.totalFotos} fotos
+            </span>
+          ) : null}
         </div>
 
         <div>
