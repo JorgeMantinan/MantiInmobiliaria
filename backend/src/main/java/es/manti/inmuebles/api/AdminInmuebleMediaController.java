@@ -45,8 +45,8 @@ import java.net.URI;
  * tour) y es la ÚNICA ruta de la API con ese techo: el {@code BodySizeLimitFilter}
  * la reconoce por su patrón y le aplica su propio límite.</p>
  */
-@Tag(name = "Inmuebles (admin)", description = "Galería multimedia de un inmueble: alta, "
-        + "actualización, borrado y subida de archivos (requiere rol ADMIN)")
+@Tag(name = "Galería de inmuebles (admin)", description = "Galería multimedia de un inmueble: "
+        + "alta por ruta, actualización, borrado y subida de archivos (requiere rol ADMIN)")
 @RestController
 @RequestMapping("/api/v1/admin/inmuebles/{id}/media")
 @Validated
