@@ -123,6 +123,11 @@ Edición PARCIAL: los campos ausentes no cambian. Los filtros no se editan (para
 |  <<ProblemDetail>>
 
 
+| 429
+| Demasiadas peticiones (rate limit por IP)
+|  <<ProblemDetail>>
+
+
 | 413
 | Cuerpo de la petición superior a 256 KiB (ProblemDetail)
 |  <<ProblemDetail>>
@@ -225,6 +230,11 @@ Alta con los MISMOS filtros que `GET /api/v1/inmuebles`: un rango inválido (pre
 |  <<ProblemDetail>>
 
 
+| 429
+| Demasiadas peticiones (rate limit por IP)
+|  <<ProblemDetail>>
+
+
 | 413
 | Cuerpo de la petición superior a 256 KiB (ProblemDetail)
 |  <<ProblemDetail>>
@@ -320,6 +330,11 @@ Borra la alerta y sus avisos pendientes en cascada. 404 si la alerta no existe o
 
 | 404
 | Alerta inexistente o de otro usuario (ProblemDetail)
+|  <<ProblemDetail>>
+
+
+| 429
+| Demasiadas peticiones (rate limit por IP)
 |  <<ProblemDetail>>
 
 |===
@@ -493,6 +508,11 @@ Segundo paso del flujo Google: el frontend intercambia aquí el código opaco de
 |  <<ProblemDetail>>
 
 
+| 429
+| Demasiadas peticiones (rate limit por IP; issue #17)
+|  <<ProblemDetail>>
+
+
 | 413
 | Cuerpo de la petición superior a 256 KiB (ProblemDetail)
 |  <<ProblemDetail>>
@@ -605,7 +625,7 @@ Autentica con email y password
 
 ===== Description
 
-
+Además del rate limit por IP, el login aplica backoff exponencial por cuenta tras fallos consecutivos (issue #10) y una ventana por la combinación IP+email (issue #5); ambas responden 429 con Retry-After.
 
 
 // markup not found, no include::{specDir}api/v1/auth/login/POST/spec.adoc[opts=optional]
@@ -661,7 +681,7 @@ Autentica con email y password
 
 
 | 429
-| Demasiados intentos (rate limit)
+| Demasiados intentos (rate limit por IP, backoff de la cuenta o ventana IP+email)
 |  <<ProblemDetail>>
 
 
@@ -748,6 +768,11 @@ Requiere la cookie httpOnly de refresh y la cabecera `X-Requested-With: XMLHttpR
 | Falta la cabecera X-Requested-With
 |  <<ProblemDetail>>
 
+
+| 429
+| Demasiadas peticiones (rate limit por IP; issue #17)
+|  <<ProblemDetail>>
+
 |===
 
 ===== Samples
@@ -781,7 +806,7 @@ Registra un usuario y le devuelve la sesión (auto-login)
 
 ===== Description
 
-
+El password se comprueba contra las filtraciones públicas de Have I Been Pwned (k-anonymity, issue #10): si aparece, se responde 400 con `errors[0].field = password`.
 
 
 // markup not found, no include::{specDir}api/v1/auth/register/POST/spec.adoc[opts=optional]
@@ -832,7 +857,7 @@ Registra un usuario y le devuelve la sesión (auto-login)
 
 
 | 400
-| Validación fallida (ProblemDetail)
+| Validación fallida o contraseña comprometida en filtraciones públicas (ProblemDetail)
 |  <<ProblemDetail>>
 
 
@@ -883,7 +908,7 @@ Restablece la contraseña con el token del email
 
 ===== Description
 
-Canjea el token de un solo uso: guarda la contraseña nueva con BCrypt, invalida el token y revoca TODA la familia de refresh tokens del usuario (las sesiones abiertas quedan fuera). Rate limit: 10 peticiones/hora por IP.
+Canjea el token de un solo uso: guarda la contraseña nueva con BCrypt, invalida el token y revoca TODA la familia de refresh tokens del usuario (las sesiones abiertas quedan fuera). Si la contraseña nueva aparece en filtraciones públicas (HIBP, issue #10) se responde 400 con `errors[0].field = password` y el token sigue vigente. Rate limit: 10 peticiones/hora por IP.
 
 
 // markup not found, no include::{specDir}api/v1/auth/password/reset/POST/spec.adoc[opts=optional]
@@ -935,7 +960,7 @@ Canjea el token de un solo uso: guarda la contraseña nueva con BCrypt, invalida
 
 
 | 400
-| Token inválido, caducado o ya usado, o validación fallida (ProblemDetail)
+| Token inválido, caducado o ya usado, validación fallida o contraseña comprometida (ProblemDetail)
 |  <<ProblemDetail>>
 
 
@@ -1144,6 +1169,519 @@ ifdef::internal-generation[]
 endif::internal-generation[]
 
 
+[.GaleraDeInmueblesAdmin]
+=== GaleraDeInmueblesAdmin
+
+
+[.actualizar1]
+==== actualizar1
+
+`PATCH /api/v1/admin/inmuebles/{id}/media/{mediaId}`
+
+Actualiza orden y/o título de un elemento (PATCH parcial)
+
+===== Description
+
+Sólo se modifican los campos enviados; `ruta` y `tipo` no cambian.
+
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/\{id\}/media/\{mediaId\}/PATCH/spec.adoc[opts=optional]
+
+
+
+===== Parameters
+
+====== Path Parameters
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| id
+| Identificador del inmueble 
+| X
+| null
+| 
+
+| mediaId
+| Identificador del elemento de la galería 
+| X
+| null
+| 
+
+|===
+
+====== Body Parameter
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| MediaUpdateRequest
+|  <<MediaUpdateRequest>>
+| X
+| 
+| 
+
+|===
+
+
+
+
+
+===== Return Type
+
+<<MediaResponse>>
+
+
+===== Content Type
+
+* */*
+
+===== Responses
+
+.HTTP Response Codes
+[cols="2,3,1"]
+|===
+| Code | Message | Datatype
+
+
+| 200
+| Elemento actualizado
+|  <<MediaResponse>>
+
+
+| 400
+| Validación fallida (ProblemDetail con errors[])
+|  <<ProblemDetail>>
+
+
+| 401
+| Sin token
+|  <<ProblemDetail>>
+
+
+| 403
+| Token sin rol ADMIN
+|  <<ProblemDetail>>
+
+
+| 404
+| Inmueble o media inexistente (o media de OTRO inmueble)
+|  <<ProblemDetail>>
+
+
+| 409
+| Nuevo &#x60;orden&#x60; ya ocupado en la galería
+|  <<ProblemDetail>>
+
+
+| 413
+| Cuerpo de la petición superior a 256 KiB (ProblemDetail)
+|  <<ProblemDetail>>
+
+|===
+
+===== Samples
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/\{id\}/media/\{mediaId\}/PATCH/http-request.adoc[opts=optional]
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/\{id\}/media/\{mediaId\}/PATCH/http-response.adoc[opts=optional]
+
+
+
+// file not found, no * wiremock data link :api/v1/admin/inmuebles/{id}/media/{mediaId}/PATCH/PATCH.json[]
+
+
+ifdef::internal-generation[]
+===== Implementation
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/\{id\}/media/\{mediaId\}/PATCH/implementation.adoc[opts=optional]
+
+
+endif::internal-generation[]
+
+
+[.crear1]
+==== crear1
+
+`POST /api/v1/admin/inmuebles/{id}/media`
+
+Añade un elemento a la galería por ruta
+
+===== Description
+
+El archivo ya debe estar en el directorio de medios; `ruta` DEBE empezar por `/media/` (400 en caso contrario). Si se omite `orden` se usa `max(orden) + 1`; un `orden` ya ocupado devuelve 409.
+
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/\{id\}/media/POST/spec.adoc[opts=optional]
+
+
+
+===== Parameters
+
+====== Path Parameters
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| id
+| Identificador del inmueble 
+| X
+| null
+| 
+
+|===
+
+====== Body Parameter
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| MediaCreateRequest
+|  <<MediaCreateRequest>>
+| X
+| 
+| 
+
+|===
+
+
+
+
+
+===== Return Type
+
+<<MediaResponse>>
+
+
+===== Content Type
+
+* */*
+
+===== Responses
+
+.HTTP Response Codes
+[cols="2,3,1"]
+|===
+| Code | Message | Datatype
+
+
+| 201
+| Creado; cabecera Location con el recurso &#x60;/api/v1/admin/inmuebles/{id}/media/{mediaId}&#x60;
+|  <<MediaResponse>>
+
+
+| 400
+| Validación fallida: &#x60;ruta&#x60; que no empieza por &#x60;/media/&#x60;, &#x60;orden&#x60; negativo o tipo/valores inválidos (ProblemDetail con errors[])
+|  <<ProblemDetail>>
+
+
+| 401
+| Sin token
+|  <<ProblemDetail>>
+
+
+| 403
+| Token sin rol ADMIN
+|  <<ProblemDetail>>
+
+
+| 404
+| Inmueble inexistente
+|  <<ProblemDetail>>
+
+
+| 409
+| &#x60;orden&#x60; ya ocupado por otra media del mismo inmueble (UNIQUE inmueble_id, orden)
+|  <<ProblemDetail>>
+
+
+| 413
+| Cuerpo de la petición superior a 256 KiB (ProblemDetail)
+|  <<ProblemDetail>>
+
+|===
+
+===== Samples
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/\{id\}/media/POST/http-request.adoc[opts=optional]
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/\{id\}/media/POST/http-response.adoc[opts=optional]
+
+
+
+// file not found, no * wiremock data link :api/v1/admin/inmuebles/{id}/media/POST/POST.json[]
+
+
+ifdef::internal-generation[]
+===== Implementation
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/\{id\}/media/POST/implementation.adoc[opts=optional]
+
+
+endif::internal-generation[]
+
+
+[.eliminar1]
+==== eliminar1
+
+`DELETE /api/v1/admin/inmuebles/{id}/media/{mediaId}`
+
+Elimina un elemento de la galería
+
+===== Description
+
+Borra la fila; el archivo se conserva en disco (no se destruyen bytes por una petición administrativa).
+
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/\{id\}/media/\{mediaId\}/DELETE/spec.adoc[opts=optional]
+
+
+
+===== Parameters
+
+====== Path Parameters
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| id
+| Identificador del inmueble 
+| X
+| null
+| 
+
+| mediaId
+| Identificador del elemento de la galería 
+| X
+| null
+| 
+
+|===
+
+
+
+
+
+
+===== Return Type
+
+
+
+-
+
+===== Content Type
+
+* */*
+
+===== Responses
+
+.HTTP Response Codes
+[cols="2,3,1"]
+|===
+| Code | Message | Datatype
+
+
+| 204
+| Eliminado (sin cuerpo)
+|  <<>>
+
+
+| 401
+| Sin token
+|  <<ProblemDetail>>
+
+
+| 403
+| Token sin rol ADMIN
+|  <<ProblemDetail>>
+
+
+| 404
+| Inmueble o media inexistente (o media de OTRO inmueble)
+|  <<ProblemDetail>>
+
+|===
+
+===== Samples
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/\{id\}/media/\{mediaId\}/DELETE/http-request.adoc[opts=optional]
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/\{id\}/media/\{mediaId\}/DELETE/http-response.adoc[opts=optional]
+
+
+
+// file not found, no * wiremock data link :api/v1/admin/inmuebles/{id}/media/{mediaId}/DELETE/DELETE.json[]
+
+
+ifdef::internal-generation[]
+===== Implementation
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/\{id\}/media/\{mediaId\}/DELETE/implementation.adoc[opts=optional]
+
+
+endif::internal-generation[]
+
+
+[.subir]
+==== subir
+
+`POST /api/v1/admin/inmuebles/{id}/media/upload`
+
+Sube un archivo a la galería (multipart)
+
+===== Description
+
+Campo `file`; la extensión decide el tipo (webp/jpg/jpeg/png → FOTO, mp4/webm → VIDEO) y el nombre se GENERA en el servidor (`carga-<epoch>-<n>.<ext>`): nunca se usa el del cliente. Tope `manti.media.max-bytes` (512 MB). Sin `orden` se usa `max(orden) + 1`.
+
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/\{id\}/media/upload/POST/spec.adoc[opts=optional]
+
+
+
+===== Parameters
+
+====== Path Parameters
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| id
+| Identificador del inmueble 
+| X
+| null
+| 
+
+|===
+
+====== Body Parameter
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| SubirRequest
+|  <<SubirRequest>>
+| -
+| 
+| 
+
+|===
+
+
+
+====== Query Parameters
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| titulo
+| Título opcional de la foto/vídeo 
+| -
+| null
+| 
+
+| orden
+| Posición opcional; si se omite, max(orden) + 1 
+| -
+| null
+| 
+
+|===
+
+
+===== Return Type
+
+<<MediaResponse>>
+
+
+===== Content Type
+
+* */*
+
+===== Responses
+
+.HTTP Response Codes
+[cols="2,3,1"]
+|===
+| Code | Message | Datatype
+
+
+| 201
+| Archivo guardado y fila creada; cabecera Location con el recurso
+|  <<MediaResponse>>
+
+
+| 400
+| Archivo ausente/vacío o extensión no admitida (ProblemDetail con errors[])
+|  <<ProblemDetail>>
+
+
+| 401
+| Sin token
+|  <<ProblemDetail>>
+
+
+| 403
+| Token sin rol ADMIN
+|  <<ProblemDetail>>
+
+
+| 404
+| Inmueble inexistente
+|  <<ProblemDetail>>
+
+
+| 409
+| Nuevo &#x60;orden&#x60; ya ocupado en la galería
+|  <<ProblemDetail>>
+
+
+| 413
+| Archivo por encima del tope de 512 MB (el filtro de cuerpo corta antes por Content-Length)
+|  <<ProblemDetail>>
+
+
+| 415
+| La petición no es multipart/form-data
+|  <<ProblemDetail>>
+
+|===
+
+===== Samples
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/\{id\}/media/upload/POST/http-request.adoc[opts=optional]
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/\{id\}/media/upload/POST/http-response.adoc[opts=optional]
+
+
+
+// file not found, no * wiremock data link :api/v1/admin/inmuebles/{id}/media/upload/POST/POST.json[]
+
+
+ifdef::internal-generation[]
+===== Implementation
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/\{id\}/media/upload/POST/implementation.adoc[opts=optional]
+
+
+endif::internal-generation[]
+
+
 [.Gremios]
 === Gremios
 
@@ -1276,7 +1814,12 @@ Detalle completo de un inmueble
 
 
 | 200
-| Inmueble encontrado
+| Inmueble encontrado (cabecera &#x60;ETag&#x60; débil para revalidación)
+|  <<InmuebleResponse>>
+
+
+| 304
+| El cliente envió &#x60;If-None-Match&#x60; y el body no cambió (sin cuerpo)
 |  <<InmuebleResponse>>
 
 
@@ -1417,12 +1960,22 @@ Orden por defecto `created_at DESC, id DESC` (o `sort=precio_asc|precio_desc`). 
 
 
 | 200
-| Página de inmuebles
+| Página de inmuebles (cabecera &#x60;ETag&#x60; débil para revalidación)
+|  <<InmueblePage>>
+
+
+| 304
+| El cliente envió &#x60;If-None-Match&#x60; y el body no cambió (sin cuerpo)
 |  <<InmueblePage>>
 
 
 | 400
 | Cursor, sort, rango de filtros (precioMin&gt;precioMax, precios negativos, habitacionesMin&lt;0) o valor de parámetro no admitido (p. ej. estado&#x3D;XYZ, limit&#x3D;abc): ProblemDetail con errors:[{field, message}]
+|  <<ProblemDetail>>
+
+
+| 429
+| Demasiadas peticiones (rate limit por IP; issue #22 — el listado es anónimo y sin límite un cliente podría forzar COUNT + ILIKE en cada request)
 |  <<ProblemDetail>>
 
 |===
@@ -2584,6 +3137,11 @@ Inmuebles ACTIVOS que el usuario todavía no ha swipeado (LIKE ni NOPE), orden `
 | Sin token
 |  <<ProblemDetail>>
 
+
+| 429
+| Demasiadas peticiones (rate limit por IP; comentario del issue #17)
+|  <<ProblemDetail>>
+
 |===
 
 ===== Samples
@@ -2775,6 +3333,11 @@ Swipes con decisión LIKE, orden `swipe creado_en DESC, id DESC`. Paginación ke
 | Sin token
 |  <<ProblemDetail>>
 
+
+| 429
+| Demasiadas peticiones (rate limit por IP; comentario del issue #17)
+|  <<ProblemDetail>>
+
 |===
 
 ===== Samples
@@ -2880,6 +3443,11 @@ Idempotente por DISEÑO (la constraint `uq_swipes_usuario_inmueble` garantiza un
 
 | 409
 | Conflicto de unicidad no resuelto por el reintento (dos escrituras simultáneas sobre la misma pareja usuario+inmueble)
+|  <<ProblemDetail>>
+
+
+| 429
+| Demasiadas peticiones (rate limit por IP; comentario del issue #17)
 |  <<ProblemDetail>>
 
 
@@ -3653,6 +4221,13 @@ Detalle completo de un inmueble
 | Destacado en la portada
 |     
 
+| media
+| 
+| 
+|   List   of <<MediaResponse>>
+| Galería multimedia ordenada por &#x60;orden&#x60;; vacía si no hay. Sólo en el detalle (issue #18)
+|     
+
 | createdAt
 | 
 | 
@@ -3756,7 +4331,7 @@ Resumen de un inmueble para tarjetas de listado
 | 
 | 
 |   String  
-| Imagen principal (URL https)
+| Imagen principal (URL https o ruta /media/ en dev)
 |     
 
 | destacado
@@ -3765,6 +4340,13 @@ Resumen de un inmueble para tarjetas de listado
 |   Boolean  
 | Destacado en la portada
 |     
+
+| totalFotos
+| 
+| 
+|   Integer  
+| Nº de elementos de la galería (filas de inmueble_media); 0 si no tiene galería (issue #18)
+| int32    
 
 | lat
 | 
@@ -3814,6 +4396,121 @@ Credenciales de login
 | 
 |   String  
 | Contraseña en claro
+|     
+
+|===
+
+
+
+[#MediaCreateRequest]
+=== _MediaCreateRequest_ 
+
+Alta de un elemento de la galería por ruta
+
+
+[.fields-MediaCreateRequest]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| tipo
+| X
+| 
+|  <<String>>  
+| Tipo de elemento
+|  _Enum:_ FOTO, VIDEO,  
+
+| ruta
+| X
+| 
+|   String  
+| Ruta pública del archivo dentro de /media/
+|     
+
+| orden
+| 
+| 
+|   Integer  
+| Posición en la galería; si se omite se usa max(orden)+1
+| int32    
+
+| titulo
+| 
+| 
+|   String  
+| Título descriptivo
+|     
+
+|===
+
+
+
+[#MediaResponse]
+=== _MediaResponse_ 
+
+Elemento de la galería multimedia de un inmueble
+
+
+[.fields-MediaResponse]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| tipo
+| 
+| 
+|  <<String>>  
+| Tipo de elemento
+|  _Enum:_ FOTO, VIDEO,  
+
+| ruta
+| 
+| 
+|   String  
+| Ruta pública servida por el frontend
+|     
+
+| orden
+| 
+| 
+|   Integer  
+| Posición en la galería (única por inmueble)
+| int32    
+
+| titulo
+| 
+| 
+|   String  
+| Título descriptivo de la foto; null si no consta
+|     
+
+|===
+
+
+
+[#MediaUpdateRequest]
+=== _MediaUpdateRequest_ 
+
+Actualización parcial de un elemento de la galería
+
+
+[.fields-MediaUpdateRequest]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| orden
+| 
+| 
+|   Integer  
+| Nueva posición en la galería
+| int32    
+
+| titulo
+| 
+| 
+|   String  
+| Nuevo título
 |     
 
 |===
@@ -4446,6 +5143,28 @@ Datos de registro de un usuario
 |   Date  
 | 
 | date-time    
+
+|===
+
+
+
+[#SubirRequest]
+=== _SubirRequest_ 
+
+
+
+
+[.fields-SubirRequest]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| file
+| X
+| 
+|   File  
+| 
+| binary    
 
 |===
 
