@@ -16,6 +16,7 @@ const piso: InmuebleResumen = {
   municipio: 'Madrid',
   provincia: 'Madrid',
   imagenUrl: null,
+  totalFotos: 4,
   destacado: true,
   lat: 40.4168,
   lng: -3.7038,
