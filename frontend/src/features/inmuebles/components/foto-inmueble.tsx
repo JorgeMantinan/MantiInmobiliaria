@@ -17,9 +17,13 @@ type FotoInmuebleProps = Readonly<{
  * AL MISMO ORIGEN `/media/…` (galerías locales de las viviendas). Todo lo demás
  * procedente de datos de la API — `javascript:`, `data:`, `http:`, `//evil.com/…`
  * — se rechaza y se trata como "sin imagen".
+ *
+ * El `typeof` es defensivo: un `undefined`/no-cadena que llegue en runtime
+ * (dato ausente del backend) debe caer al fallback, no lanzar un TypeError
+ * que tumbe la ficha entera.
  */
 export function esRutaFotoSegura(src: string | null): src is string {
-  if (src === null) return false;
+  if (typeof src !== 'string' || src === '') return false;
   if (src.startsWith('/media/')) return true;
   return /^https:\/\//i.test(src);
 }
