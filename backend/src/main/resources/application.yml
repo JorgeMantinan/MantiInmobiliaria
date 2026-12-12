@@ -63,6 +63,17 @@ spring:
     scheduling:
       pool:
         size: ${SCHEDULING_POOL_SIZE:2}
+  # ---------------------------------------------------------------------------
+  # issue #18 — upload de la galería multimedia: el tope del CONTENEDOR
+  # acompaña al del filtro (512 MB de archivo + holgura para los límites del
+  # propio multipart). Sólo afecta a multipart/form-data; el resto de la API
+  # sigue cortado a 256 KiB por BodySizeLimitFilter, que sólo mide con 512 MB
+  # la ruta concreta de upload.
+  # ---------------------------------------------------------------------------
+  servlet:
+    multipart:
+      max-file-size: 512MB
+      max-request-size: 513MB
   security:
     oauth2:
       client:
@@ -297,3 +308,15 @@ manti:
       api-key: ${BREVO_API_KEY:}
       from-email: ${NOTIF_EMAIL_FROM:no-reply@manti.dev}
       from-name: MantiInmobiliaria
+  # ---------------------------------------------------------------------------
+  # issue #18 — GALERÍA MULTIMEDIA de inmuebles (upload del backoffice).
+  #   * directorio: dónde escribe los archivos subidos, RELATIVO al cwd del
+  #     backend; por defecto ../frontend/public/media para que Next los sirva
+  #     bajo /media/inmuebles/<id>/<nombre>. Tunneable con MANTIMEDIA_DIR.
+  #   * max-bytes: tope de un archivo subido (512 MB: un vídeo de tour). Es el
+  #     MISMO límite que BodySizeLimitFilter aplica a la ruta de upload, así
+  #     que existe una sola fuente de verdad. Tunneable con MANTIMEDIA_MAX_BYTES.
+  # ---------------------------------------------------------------------------
+  media:
+    directorio: ${MANTIMEDIA_DIR:../frontend/public/media}
+    max-bytes: ${MANTIMEDIA_MAX_BYTES:536870912}
