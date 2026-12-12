@@ -43,11 +43,16 @@ public record InmuebleSummary(
         @Schema(description = "Provincia", example = "Madrid")
         String provincia,
 
-        @Schema(description = "Imagen principal (URL https)", example = "https://picsum.photos/seed/inm1/800/600")
+        @Schema(description = "Imagen principal (URL https o ruta /media/ en dev)",
+                example = "https://picsum.photos/seed/inm1/800/600")
         String imagenUrl,
 
         @Schema(description = "Destacado en la portada", example = "false")
         boolean destacado,
+
+        @Schema(description = "Nº de elementos de la galería (filas de inmueble_media); "
+                + "0 si no tiene galería (issue #18)", example = "12")
+        int totalFotos,
 
         @Schema(description = "Latitud WGS84", example = "40.4168")
         double lat,

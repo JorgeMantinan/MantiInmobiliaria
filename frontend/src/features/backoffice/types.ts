@@ -3,7 +3,7 @@
  * `profesionales` (`ProfesionalAdminResponse`, `ProfesionalEstadoResponse` y
  * `SolicitudAdminResponse`) e `inmuebles` (`InmuebleRequest`).
  */
-import type { EstadoInmueble, TipoInmueble } from '@/features/inmuebles/types';
+import type { EstadoInmueble, TipoInmueble, TipoMedia } from '@/features/inmuebles/types';
 
 /**
  * `InmuebleRequest` del backend (POST/PUT de `/api/v1/admin/inmuebles`).
@@ -29,6 +29,24 @@ export type InmuebleEnvio = Readonly<{
   lng: number;
   imagenUrl: string | null;
   destacado: boolean;
+}>;
+
+/**
+ * `POST /api/v1/admin/inmuebles/{id}/media` (`MediaRequest`): alta de una fila
+ * de galería. La `ruta` DEBE empezar por `/media/` (validado también en el
+ * cliente); `orden` y `titulo` los asigna el backend si no viajan.
+ */
+export type MediaEnvio = Readonly<{
+  tipo: TipoMedia;
+  ruta: string;
+  orden?: number;
+  titulo?: string | null;
+}>;
+
+/** `PATCH /api/v1/admin/inmuebles/{id}/media/{mediaId}`: sólo campos editables. */
+export type MediaEdicion = Readonly<{
+  orden?: number;
+  titulo?: string | null;
 }>;
 
 /** Estados del alta de un profesional (`EstadoProfesional` del backend). */
