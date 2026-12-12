@@ -20,6 +20,8 @@ export const MENSAJES = {
   inmuebleCreado: 'Inmueble creado correctamente.',
   /** Éxito del PUT. */
   inmuebleActualizado: 'Inmueble actualizado correctamente.',
+  /** Gestión de la galería (alta/edición/borrado/subida de media). */
+  gestionarMedia: 'No se ha podido actualizar la galería del inmueble.',
 } as const;
 
 /**
