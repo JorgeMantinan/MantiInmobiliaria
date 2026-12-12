@@ -30,7 +30,7 @@ export function TarjetaInmueble({ inmueble }: TarjetaInmuebleProps) {
           </span>
           {inmueble.totalFotos > 0 ? (
             <span className="rounded-md border border-borde px-2 py-0.5">
-              {inmueble.totalFotos} fotos
+              {inmueble.totalFotos === 1 ? '1 foto' : `${inmueble.totalFotos} fotos`}
             </span>
           ) : null}
         </div>

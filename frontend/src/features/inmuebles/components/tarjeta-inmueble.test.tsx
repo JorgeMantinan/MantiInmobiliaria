@@ -53,6 +53,13 @@ describe('TarjetaInmueble', () => {
     expect(screen.getByText('12 fotos')).toBeInTheDocument();
   });
 
+  it('con_una_sola_foto_usa_el_singular_y_nunca_1_fotos', () => {
+    render(<TarjetaInmueble inmueble={{ ...INMUEBLE, totalFotos: 1 }} />);
+
+    expect(screen.getByText('1 foto')).toBeInTheDocument();
+    expect(screen.queryByText('1 fotos')).not.toBeInTheDocument();
+  });
+
   it('con_totalFotos_cero_no_pinta_el_badge_de_fotos', () => {
     render(<TarjetaInmueble inmueble={{ ...INMUEBLE, totalFotos: 0 }} />);
 
