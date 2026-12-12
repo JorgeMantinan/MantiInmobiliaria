@@ -381,6 +381,39 @@ class AdminInmuebleMediaApiTest {
                 .andExpect(jsonPath("$.errors[0].field").value("file"));
     }
 
+    /**
+     * {@code orden=-1} chocaría con el CHECK {@code ck_inmueble_media_orden} y
+     * subiría como 409: con {@code @Min} en el parámetro se rechaza antes, como
+     * 400 de validación, y no se escribe nada en disco.
+     */
+    @Test
+    void subir_conOrdenNegativo_devuelve400SinEscribirNada() throws Exception {
+        long id = crearInmuebleComoAdmin();
+
+        mockMvc.perform(multipart(rutaMedia(id) + "/upload")
+                        .file(new MockMultipartFile("file", "foto.png", "image/png", PNG_MINIMO))
+                        .param("orden", "-1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin()))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Validación fallida"));
+
+        assertThat(Files.exists(DIRECTORIO_TEST.resolve("inmuebles").resolve(String.valueOf(id))))
+                .isFalse();
+    }
+
+    @Test
+    void subir_conTituloDemasiadoLargo_devuelve400() throws Exception {
+        long id = crearInmuebleComoAdmin();
+
+        mockMvc.perform(multipart(rutaMedia(id) + "/upload")
+                        .file(new MockMultipartFile("file", "foto.png", "image/png", PNG_MINIMO))
+                        .param("titulo", "x".repeat(121))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Validación fallida"));
+    }
+
     @Test
     void subir_enInmuebleInexistente_devuelve404() throws Exception {
         MockMultipartFile archivo = new MockMultipartFile(

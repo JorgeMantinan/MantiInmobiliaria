@@ -15,6 +15,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -177,10 +179,12 @@ public class AdminInmuebleMediaController {
             @PathVariable Long id,
             @RequestPart("file") MultipartFile file,
             @Parameter(description = "Título opcional de la foto/vídeo", example = "Salón")
-            @RequestParam(required = false) String titulo,
+            @RequestParam(required = false) @Size(max = 120, message = "no puede superar 120 caracteres")
+            String titulo,
             @Parameter(description = "Posición opcional; si se omite, max(orden) + 1",
                     example = "2")
-            @RequestParam(required = false) Short orden) {
+            @RequestParam(required = false) @Min(value = 0, message = "no puede ser negativo")
+            Short orden) {
         InmuebleMedia creada = service.subir(id, file, titulo, orden);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .location(URI.create("/api/v1/admin/inmuebles/" + id + "/media/" + creada.getId()))
