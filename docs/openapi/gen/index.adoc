@@ -1565,20 +1565,20 @@ Campo `file`; la extensión decide el tipo (webp/jpg/jpeg/png → FOTO, mp4/webm
 
 |===
 
-====== Body Parameter
+
+====== Form Parameters
 
 [cols="2,3,1,1,1"]
 |===
 |Name| Description| Required| Default| Pattern
 
-| SubirRequest
-|  <<SubirRequest>>
-| -
-| 
+| file
+|  <<file>>
+| X
+| null
 | 
 
 |===
-
 
 
 ====== Query Parameters
@@ -4456,6 +4456,13 @@ Elemento de la galería multimedia de un inmueble
 |===
 | Field Name| Required| Nullable | Type| Description | Format
 
+| id
+| 
+| 
+|   Long  
+| Identificador del elemento de la galería
+| int64    
+
 | tipo
 | 
 | 
@@ -5143,28 +5150,6 @@ Datos de registro de un usuario
 |   Date  
 | 
 | date-time    
-
-|===
-
-
-
-[#SubirRequest]
-=== _SubirRequest_ 
-
-
-
-
-[.fields-SubirRequest]
-[cols="2,1,1,2,4,1"]
-|===
-| Field Name| Required| Nullable | Type| Description | Format
-
-| file
-| X
-| 
-|   File  
-| 
-| binary    
 
 |===
 

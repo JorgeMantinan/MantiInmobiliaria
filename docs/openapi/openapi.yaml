@@ -892,6 +892,8 @@ paths:
         required: false
         schema:
           type: string
+          maxLength: 120
+          minLength: 0
         example: Salón
       - name: orden
         in: query
@@ -900,10 +902,11 @@ paths:
         schema:
           type: integer
           format: int32
+          minimum: 0
         example: 2
       requestBody:
         content:
-          application/json:
+          multipart/form-data:
             schema:
               type: object
               properties:
@@ -2040,6 +2043,11 @@ components:
       type: object
       description: Elemento de la galería multimedia de un inmueble
       properties:
+        id:
+          type: integer
+          format: int64
+          description: Identificador del elemento de la galería
+          example: 3
         tipo:
           type: string
           description: Tipo de elemento
