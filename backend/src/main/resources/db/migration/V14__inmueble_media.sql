@@ -6,7 +6,7 @@
 -- "una sola imagen_url" para la galería de la ficha; imagen_url se mantiene
 -- como imagen principal de cartas y listados (fallback y compatibilidad).
 --
--- DDL puro: los datos de dev los pone R02__inmueble_media_dev.sql (sólo db/dev);
+-- DDL puro: los datos de dev los pone R__inmueble_media_dev.sql (sólo db/dev);
 -- en producción las filas las crea el backoffice (upload o ruta).
 
 CREATE TABLE inmueble_media (

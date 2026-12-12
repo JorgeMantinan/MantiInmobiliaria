@@ -1,4 +1,4 @@
--- R02__inmueble_media_dev.sql — galería de las35 viviendas del seed (sólo dev).
+-- R__inmueble_media_dev.sql — galería de las35 viviendas del seed (sólo dev).
 --
 -- Inserta las12 fotos por inmueble (rutas locales /media/inmuebles/<id>/NN.webp,
 -- generadas por scripts/generar-media-inmuebles.mjs con la IA local) y apunta
