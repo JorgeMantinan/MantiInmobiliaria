@@ -54,6 +54,17 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
   const [rutaNueva, setRutaNueva] = useState('');
   const [tituloNuevo, setTituloNuevo] = useState('');
   const ocupado = enCurso !== null;
+  /** Aviso de éxito: recibe el foco tras un borrado (el gatillo se desmonta). */
+  const avisoRef = useRef<HTMLParagraphElement | null>(null);
+  /** true ⇒ cuando se pinte el aviso de éxito hay que enfocarlo (borrado). */
+  const enfocarAviso = useRef(false);
+
+  useEffect(() => {
+    if (exito !== null && enfocarAviso.current) {
+      enfocarAviso.current = false;
+      avisoRef.current?.focus();
+    }
+  }, [exito]);
 
   /**
    * Recarga la lista desde el detalle. Lleva SU PROPIO `catch`: la mutación
@@ -175,14 +186,19 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
                     ),
                 )
               }
-              onEliminar={() =>
+              onEliminar={() => {
+                // El gatillo ("Sí, borrar") se desmonta con la fila: el foco
+                // se lo lleva el aviso de éxito para no caer a `body`.
+                enfocarAviso.current = true;
                 void ejecutar(
                   () => eliminarMedia(inmueble.id, media.id),
                   'Eliminando…',
                   'Elemento eliminado de la galería.',
                   () => setMedias((prev) => prev.filter((fila) => fila.id !== media.id)),
-                )
-              }
+                ).then((ok) => {
+                  if (!ok) enfocarAviso.current = false;
+                });
+              }}
             />
           ))}
         </ul>
@@ -264,7 +280,7 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
         </p>
       ) : null}
       {exito !== null ? (
-        <p role="status" aria-live="polite" className="text-sm text-texto">
+        <p ref={avisoRef} tabIndex={-1} role="status" aria-live="polite" className="text-sm text-texto">
           {exito}
         </p>
       ) : null}

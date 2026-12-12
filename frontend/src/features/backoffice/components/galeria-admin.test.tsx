@@ -202,4 +202,33 @@ describe('GaleriaAdmin', () => {
     expect(screen.getAllByRole('button', { name: 'Borrar' })).toHaveLength(1);
     expect(screen.queryByText('01.webp')).not.toBeInTheDocument();
   });
+
+  it('tras_un_borrado_exitoso_el_foco_va_al_aviso_de_estado', async () => {
+    const usuario = userEvent.setup();
+    render(<GaleriaAdmin inmueble={INMUEBLE} />);
+
+    await usuario.click(screen.getAllByRole('button', { name: 'Borrar' })[0]);
+    await usuario.click(screen.getByRole('button', { name: 'Sí, borrar' }));
+
+    // El gatillo se desmonta con la fila: el foco no puede caer a `body`.
+    const aviso = await screen.findByText('Elemento eliminado de la galería.');
+    expect(aviso).toHaveFocus();
+  });
+
+  it('si_el_borrado_falla_el_foco_no_se_mueve_al_aviso', async () => {
+    const usuario = userEvent.setup();
+    vi.mocked(apiFetch).mockImplementation(async (ruta: string, opciones = {}) => {
+      if (opciones.method === 'DELETE') {
+        throw new ApiError(403, 'Prohibido', 'Tu cuenta no tiene permisos de administrador.');
+      }
+      return INMUEBLE as never;
+    });
+    render(<GaleriaAdmin inmueble={INMUEBLE} />);
+
+    await usuario.click(screen.getAllByRole('button', { name: 'Borrar' })[0]);
+    await usuario.click(screen.getByRole('button', { name: 'Sí, borrar' }));
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByText('Elemento eliminado de la galería.')).not.toBeInTheDocument();
+  });
 });
