@@ -12,6 +12,7 @@ import es.manti.inmuebles.domain.InmuebleYaEliminadoException;
 import es.manti.inmuebles.domain.MediaDemasiadoGrandeException;
 import es.manti.inmuebles.domain.ParametroInvalidoException;
 import es.manti.inmuebles.domain.TipoMedia;
+import es.manti.inmuebles.domain.TopeMediaAlcanzadoException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -55,6 +56,13 @@ public class GestionMediaService {
     /** Prefijo público obligatorio de toda ruta de la galería (issue #18). */
     static final String PREFIJO_RUTA_MEDIA = "/media/";
 
+    /**
+     * Techo de filas por galería (review PR #125): sin él, un ADMIN podría
+     * acumular decenas de miles de filas sobre un inmueble y tumbar el detalle
+     * PÚBLICO (un solo GET devolvería un JSON gigante). Cuota alcanzada → 409.
+     */
+    static final int MAX_POR_INMUEBLE = 100;
+
     private final InmuebleRepository inmuebles;
     private final InmuebleMediaRepository media;
     private final AlmacenamientoMediaPort almacenamiento;
@@ -67,6 +75,7 @@ public class GestionMediaService {
         if (ruta == null || !ruta.startsWith(PREFIJO_RUTA_MEDIA)) {
             throw new ParametroInvalidoException("ruta", "debe empezar por " + PREFIJO_RUTA_MEDIA);
         }
+        comprobarTope(inmuebleId);
         InmuebleMedia creada = media.guardar(InmuebleMedia.nuevo(
                 inmuebleId, tipo, ruta, orden != null ? orden : siguienteOrden(inmuebleId), titulo));
         log.info("Media {} creada para el inmueble {} ({}, orden {})",
@@ -112,6 +121,8 @@ public class GestionMediaService {
             throw new ParametroInvalidoException("file",
                     "extensión no admitida (admite " + String.join(", ", admitidas()) + ")");
         }
+        // El techo se comprueba ANTES de escribir nada en disco.
+        comprobarTope(inmuebleId);
         String nombre = nombreGenerado(extension);
         String ruta;
         try (InputStream contenido = archivo.getInputStream()) {
@@ -159,6 +170,14 @@ public class GestionMediaService {
                 .sorted()
                 .map(extension -> "." + extension)
                 .toList();
+    }
+
+    /** Cuota de la galería: lanza 409 si el inmueble ya está en el techo. */
+    private void comprobarTope(Long inmuebleId) {
+        int actuales = media.contarPorInmueble(List.of(inmuebleId)).getOrDefault(inmuebleId, 0);
+        if (actuales >= MAX_POR_INMUEBLE) {
+            throw new TopeMediaAlcanzadoException(inmuebleId, actuales, MAX_POR_INMUEBLE);
+        }
     }
 
     private Short siguienteOrden(Long inmuebleId) {

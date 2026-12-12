@@ -10,6 +10,7 @@ import es.manti.inmuebles.domain.InmuebleYaEliminadoException;
 import es.manti.inmuebles.domain.MediaDemasiadoGrandeException;
 import es.manti.inmuebles.domain.ParametroInvalidoException;
 import es.manti.inmuebles.domain.SesionInvalidaException;
+import es.manti.inmuebles.domain.TopeMediaAlcanzadoException;
 import es.manti.shared.error.Problems;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -56,6 +57,18 @@ public class InmuebleErrorAdvice {
                                            HttpServletRequest request) {
         return Problems.crear(HttpStatus.NOT_FOUND, "no-encontrado",
                 "No encontrado", e.getMessage(), request);
+    }
+
+    /**
+     * Techo de la galería por inmueble alcanzado (100 filas): 409 con un type
+     * propio, igual que las alertas — no es un error del request, es una cuota
+     * a la que se llega borrando elementos (review PR #125).
+     */
+    @ExceptionHandler(TopeMediaAlcanzadoException.class)
+    public ProblemDetail topeMediaAlcanzado(TopeMediaAlcanzadoException e,
+                                            HttpServletRequest request) {
+        return Problems.crear(HttpStatus.CONFLICT, "tope-media-alcanzado",
+                "Límite de galería alcanzado", e.getMessage(), request);
     }
 
     /**

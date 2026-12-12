@@ -14,6 +14,7 @@ import es.manti.inmuebles.domain.MediaDemasiadoGrandeException;
 import es.manti.inmuebles.domain.ParametroInvalidoException;
 import es.manti.inmuebles.domain.TipoInmueble;
 import es.manti.inmuebles.domain.TipoMedia;
+import es.manti.inmuebles.domain.TopeMediaAlcanzadoException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,6 +26,8 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -116,6 +119,53 @@ class GestionMediaServiceTest {
                 "/media/inmuebles/1/01.webp", null, null);
 
         assertThat(creada.getOrden()).isEqualTo((short) 1);
+    }
+
+    // ------------------------------------------------------------------
+    // Techo de filas por galería (review PR #125)
+    // ------------------------------------------------------------------
+
+    @Test
+    void crear_conLaGaleriaEnElTope_lanzaTopeAlcanzadoSinGuardar() {
+        inmuebleVigente();
+        when(media.contarPorInmueble(List.of(INMUEBLE_ID)))
+                .thenReturn(Map.of(INMUEBLE_ID, GestionMediaService.MAX_POR_INMUEBLE));
+
+        assertThatThrownBy(() -> service.crear(INMUEBLE_ID, TipoMedia.FOTO,
+                "/media/inmuebles/1/101.webp", null, null))
+                .isInstanceOfSatisfying(TopeMediaAlcanzadoException.class,
+                        e -> assertThat(e.getMessage())
+                                .contains(String.valueOf(GestionMediaService.MAX_POR_INMUEBLE)));
+        verify(media, never()).guardar(any());
+    }
+
+    @Test
+    void crear_unPorDebajoDelTope_sePermite() {
+        inmuebleVigente();
+        when(media.contarPorInmueble(List.of(INMUEBLE_ID)))
+                .thenReturn(Map.of(INMUEBLE_ID, GestionMediaService.MAX_POR_INMUEBLE - 1));
+        when(media.maximoOrden(INMUEBLE_ID)).thenReturn((short) 99);
+        when(media.guardar(any(InmuebleMedia.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        InmuebleMedia creada = service.crear(INMUEBLE_ID, TipoMedia.FOTO,
+                "/media/inmuebles/1/100.webp", null, null);
+
+        assertThat(creada.getOrden()).isEqualTo((short) 100);
+    }
+
+    @Test
+    void subir_conLaGaleriaEnElTope_noEscribeElArchivo() {
+        inmuebleVigente();
+        when(media.contarPorInmueble(List.of(INMUEBLE_ID)))
+                .thenReturn(Map.of(INMUEBLE_ID, GestionMediaService.MAX_POR_INMUEBLE));
+        MultipartFile archivo = mock(MultipartFile.class);
+        when(archivo.isEmpty()).thenReturn(false);
+        when(archivo.getSize()).thenReturn(100L);
+        when(archivo.getOriginalFilename()).thenReturn("foto.png");
+
+        assertThatThrownBy(() -> service.subir(INMUEBLE_ID, archivo, null, null))
+                .isInstanceOf(TopeMediaAlcanzadoException.class);
+        verify(almacenamiento, never()).guardar(anyLong(), anyString(), any());
     }
 
     // ------------------------------------------------------------------

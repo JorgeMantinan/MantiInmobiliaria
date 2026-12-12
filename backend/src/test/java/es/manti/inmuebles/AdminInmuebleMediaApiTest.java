@@ -426,6 +426,45 @@ class AdminInmuebleMediaApiTest {
                 .andExpect(jsonPath("$.title").value("No encontrado"));
     }
 
+    /**
+     * Techo de 100 filas por galería (review PR #125): sin él un ADMIN podría
+     * crear decenas de miles de filas y tumbar el detalle PÚBLICO con un GET.
+     */
+    @Test
+    void crear_conLaGaleriaLlena_devuelve409() throws Exception {
+        long id = crearInmuebleComoAdmin();
+        llenarGaleria(id, 100);   // GestionMediaService.MAX_POR_INMUEBLE
+
+        mockMvc.perform(post(rutaMedia(id))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpoMedia("/media/inmuebles/" + id + "/99.webp", 99)))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type")
+                        .value("https://api.manti.dev/problems/tope-media-alcanzado"))
+                .andExpect(jsonPath("$.title").value("Límite de galería alcanzado"))
+                .andExpect(jsonPath("$.detail").value(
+                        org.hamcrest.Matchers.containsString("máximo 100")));
+    }
+
+    @Test
+    void subir_conLaGaleriaLlena_devuelve409SinEscribirNada() throws Exception {
+        long id = crearInmuebleComoAdmin();
+        llenarGaleria(id, 100);   // GestionMediaService.MAX_POR_INMUEBLE
+
+        mockMvc.perform(multipart(rutaMedia(id) + "/upload")
+                        .file(new MockMultipartFile("file", "foto.png", "image/png", PNG_MINIMO))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.type")
+                        .value("https://api.manti.dev/problems/tope-media-alcanzado"));
+
+        // El techo se comprueba ANTES de escribir en disco.
+        assertThat(Files.exists(DIRECTORIO_TEST.resolve("inmuebles").resolve(String.valueOf(id))))
+                .isFalse();
+    }
+
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
@@ -448,6 +487,15 @@ class AdminInmuebleMediaApiTest {
         return jdbc.queryForObject(
                 "SELECT id FROM inmueble_media WHERE inmueble_id = ? AND orden = ?",
                 Long.class, inmuebleId, orden);
+    }
+
+    /** Rellena la galería con {@code filas} sintéticas (orden 1..n) para probar el techo. */
+    private void llenarGaleria(long inmuebleId, int filas) {
+        jdbc.update("""
+                INSERT INTO inmueble_media (inmueble_id, tipo, ruta, orden)
+                SELECT ?, 'FOTO', ?, n
+                FROM generate_series(1, """ + filas + ") AS n",
+                inmuebleId, "/media/inmuebles/" + inmuebleId + "/relleno.webp");
     }
 
     private long crearInmuebleComoAdmin() throws Exception {
