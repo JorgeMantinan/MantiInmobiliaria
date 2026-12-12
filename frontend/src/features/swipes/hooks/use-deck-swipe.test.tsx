@@ -48,6 +48,7 @@ function vivienda(id: number, titulo: string): InmuebleResumen {
     municipio: 'Madrid',
     provincia: 'Madrid',
     imagenUrl: null,
+    totalFotos: 12,
     destacado: false,
     lat: 40.4168,
     lng: -3.7038,
