@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -140,7 +141,12 @@ public class AdminInmuebleMediaController {
         return ResponseEntity.noContent().build();
     }
 
-    @PostMapping("/upload")
+    /**
+     * {@code consumes} es parte del contrato: sin él la spec declara este
+     * endpoint como {@code application/json} y el front no sabe que hay que
+     * mandar {@code multipart/form-data} (review PR #125).
+     */
+    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Sube un archivo a la galería (multipart)",
             description = "Campo `file`; la extensión decide el tipo (webp/jpg/jpeg/png → FOTO, "
                     + "mp4/webm → VIDEO) y el nombre se GENERA en el servidor "
