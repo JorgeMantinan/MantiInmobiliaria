@@ -31,6 +31,7 @@ function inmueble(id: number, titulo: string, destacado = false): InmuebleResume
     municipio: 'Madrid',
     provincia: 'Madrid',
     imagenUrl: null,
+    totalFotos: 12,
     destacado,
     lat: 40.4168,
     lng: -3.7038,

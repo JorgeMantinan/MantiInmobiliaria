@@ -16,10 +16,14 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -161,6 +165,35 @@ class GlobalExceptionHandlerTest {
     }
 
     // ------------------------------------------------------------------
+    // Multipart (upload de la galería) — review PR #125
+    // ------------------------------------------------------------------
+
+    /** Sin la parte `file` el advice devuelve 400 con errors[].field=file (antes: 500). */
+    @Test
+    void parteFaltanteEnMultipart_devuelve400ConElNombreDeLaParte() throws Exception {
+        mockMvc.perform(multipart("/dummy/upload"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type")
+                        .value("https://api.manti.dev/problems/parametro-invalido"))
+                .andExpect(jsonPath("$.title").value("Parámetro inválido"))
+                .andExpect(jsonPath("$.errors[0].field").value("file"))
+                .andExpect(jsonPath("$.errors[0].message").value("parte obligatoria ausente"));
+    }
+
+    /** El contenedor rechaza el tamaño del archivo → 413 payload-too-large. */
+    @Test
+    void archivoMultipartDemasiadoGrande_devuelve413PayloadTooLarge() throws Exception {
+        mockMvc.perform(post("/dummy/upload-grande"))
+                .andExpect(status().isContentTooLarge())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(413))
+                .andExpect(jsonPath("$.type")
+                        .value("https://api.manti.dev/problems/payload-too-large"))
+                .andExpect(jsonPath("$.title").value("Cuerpo demasiado grande"));
+    }
+
+    // ------------------------------------------------------------------
     // Controlador dummy: un endpoint por excepción que debe casar el advice
     // ------------------------------------------------------------------
 
@@ -216,6 +249,17 @@ class GlobalExceptionHandlerTest {
         @PostMapping("/dummy/inesperado")
         String inesperado() {
             throw new IllegalStateException("detalle secreto del negocio");
+        }
+
+        @PostMapping("/dummy/upload")
+        String upload(@RequestPart("file") MultipartFile file) {
+            return "ok";
+        }
+
+        @PostMapping("/dummy/upload-grande")
+        String uploadGrande() {
+            throw new MaxUploadSizeExceededException(512L * 1024 * 1024,
+                    new IllegalStateException("archivo por encima del techo"));
         }
     }
 }

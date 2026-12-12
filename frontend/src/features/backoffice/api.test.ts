@@ -1,13 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   actualizarInmueble,
+  actualizarMedia,
+  añadirMedia,
   cambiarEstadoProfesional,
   crearInmueble,
   eliminarInmueble,
+  eliminarMedia,
   listarProfesionales,
   listarSolicitudes,
+  subirMedia,
 } from '@/features/backoffice/api';
 import type { InmuebleEnvio, ProfesionalAdmin } from '@/features/backoffice/types';
+import type { MediaInmueble } from '@/features/inmuebles/types';
 import { apiFetch } from '@/lib/api';
 
 vi.mock('@/lib/api', async (importOriginal) => {
@@ -113,5 +118,61 @@ describe('api del backoffice', () => {
     await eliminarInmueble(7);
 
     expect(apiFetch).toHaveBeenCalledWith('/api/v1/admin/inmuebles/7', { method: 'DELETE' });
+  });
+
+  it('anadir_media_hace_un_post_al_prefijo_con_el_body_del_contrato', async () => {
+    const fila: MediaInmueble = {
+      id: 13,
+      tipo: 'FOTO',
+      ruta: '/media/inmuebles/7/13.webp',
+      orden: 13,
+      titulo: null,
+    };
+    vi.mocked(apiFetch).mockResolvedValue(fila);
+
+    const respuesta = await añadirMedia(7, { tipo: 'FOTO', ruta: '/media/inmuebles/7/13.webp' });
+
+    expect(apiFetch).toHaveBeenCalledWith('/api/v1/admin/inmuebles/7/media', {
+      method: 'POST',
+      body: { tipo: 'FOTO', ruta: '/media/inmuebles/7/13.webp' },
+    });
+    expect(respuesta).toEqual(fila);
+  });
+
+  it('actualizar_media_hace_un_patch_al_id_de_la_fila', async () => {
+    vi.mocked(apiFetch).mockResolvedValue({} as MediaInmueble);
+
+    await actualizarMedia(7, 13, { orden: 3, titulo: 'Salón' });
+
+    expect(apiFetch).toHaveBeenCalledWith('/api/v1/admin/inmuebles/7/media/13', {
+      method: 'PATCH',
+      body: { orden: 3, titulo: 'Salón' },
+    });
+  });
+
+  it('eliminar_media_hace_un_delete_al_id_de_la_fila', async () => {
+    vi.mocked(apiFetch).mockResolvedValue(undefined);
+
+    await eliminarMedia(7, 13);
+
+    expect(apiFetch).toHaveBeenCalledWith('/api/v1/admin/inmuebles/7/media/13', {
+      method: 'DELETE',
+    });
+  });
+
+  it('subir_media_monta_un_formdata_con_el_campo_file_y_los_opcionales', async () => {
+    vi.mocked(apiFetch).mockResolvedValue({} as MediaInmueble);
+    const archivo = new File(['bytes'], '13.webp', { type: 'image/webp' });
+
+    await subirMedia(7, archivo, { titulo: 'Salón', orden: 13 });
+
+    expect(apiFetch).toHaveBeenCalledWith('/api/v1/admin/inmuebles/7/media/upload', {
+      method: 'POST',
+      formData: expect.any(FormData),
+    });
+    const formData = vi.mocked(apiFetch).mock.calls[0][1]?.formData;
+    expect(formData?.get('file')).toBe(archivo);
+    expect(formData?.get('titulo')).toBe('Salón');
+    expect(formData?.get('orden')).toBe('13');
   });
 });

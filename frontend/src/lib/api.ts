@@ -23,6 +23,11 @@ export { API_BASE };
 export type OpcionesApi = Readonly<{
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
+  /**
+   * Multipart/form-data (uploads): el body ES el `formData` y NO se fija
+   * `Content-Type` — el boundary lo calcula el navegador.
+   */
+  formData?: FormData;
   headers?: Readonly<Record<string, string>>;
   /** Marca interna: la petición ya pasó por el reintento de refresh. */
   yaReintentado?: boolean;
@@ -95,7 +100,7 @@ function esEndpointDeCredenciales(ruta: string): boolean {
 
 function cabecerasPara(opciones: OpcionesApi): Record<string, string> {
   const cabeceras: Record<string, string> = { Accept: "application/json" };
-  if (opciones.body !== undefined) {
+  if (opciones.body !== undefined && opciones.formData === undefined) {
     cabeceras["Content-Type"] = "application/json";
   }
   const token = obtenerAccessToken();
@@ -184,7 +189,9 @@ async function peticion(ruta: string, opciones: OpcionesApi): Promise<Response> 
       method: opciones.method ?? "GET",
       credentials: "include",
       headers: cabecerasPara(opciones),
-      body: opciones.body === undefined ? undefined : JSON.stringify(opciones.body),
+      body:
+        opciones.formData ??
+        (opciones.body === undefined ? undefined : JSON.stringify(opciones.body)),
     });
   } catch {
     throw new ApiError(0, "Error de conexión", "No se ha podido contactar con el servidor.");
