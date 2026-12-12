@@ -182,4 +182,24 @@ describe('GaleriaAdmin', () => {
     // La lista sigue intacta: la recarga no llegó a ejecutarse.
     expect(screen.getAllByRole('button', { name: 'Borrar' })).toHaveLength(2);
   });
+
+  it('si_la_recarga_falla_tras_un_borrado_no_pinta_error_falso_y_la_lista_se_repara_en_local', async () => {
+    const usuario = userEvent.setup();
+    // El DELETE funciona; la recarga (GET del detalle) se cae después.
+    vi.mocked(apiFetch).mockImplementation(async (ruta: string, opciones = {}) => {
+      if (opciones.method === 'DELETE') return undefined;
+      throw new ApiError(0, 'Error de conexión', 'No se ha podido contactar con el servidor.');
+    });
+    render(<GaleriaAdmin inmueble={INMUEBLE} />);
+
+    await usuario.click(screen.getAllByRole('button', { name: 'Borrar' })[0]);
+    await usuario.click(screen.getByRole('button', { name: 'Sí, borrar' }));
+
+    // Éxito real (el DELETE se aplicó): mensaje de éxito y SIN alerta falsa.
+    expect(await screen.findByText('Elemento eliminado de la galería.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // La fila borrada desaparece aunque la recarga fallara.
+    expect(screen.getAllByRole('button', { name: 'Borrar' })).toHaveLength(1);
+    expect(screen.queryByText('01.webp')).not.toBeInTheDocument();
+  });
 });

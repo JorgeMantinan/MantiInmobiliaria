@@ -55,24 +55,40 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
   const [tituloNuevo, setTituloNuevo] = useState('');
   const ocupado = enCurso !== null;
 
-  async function recargar(): Promise<void> {
-    const detalle = await obtenerInmueble(inmueble.id);
-    setMedias(detalle.media ?? []);
+  /**
+   * Recarga la lista desde el detalle. Lleva SU PROPIO `catch`: la mutación
+   * que la precede YA se aplicó, así que un fallo aquí no debe pintarse como
+   * error de la operación (el caller repone la lista en local vía
+   * `aplicarLocal`). `false` ⇒ no se ha podido refrescar.
+   */
+  async function recargar(): Promise<boolean> {
+    try {
+      const detalle = await obtenerInmueble(inmueble.id);
+      setMedias(detalle.media ?? []);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
-  /** Ejecuta una mutación con sus estados; `true` ⇒ éxito. */
+  /**
+   * Ejecuta una mutación con sus estados; `true` ⇒ éxito. Si la recarga
+   * posterior falla, `aplicarLocal(respuesta)` deja la lista consistente con
+   * el cambio que acaba de aplicarse en el servidor.
+   */
   async function ejecutar(
-    operacion: () => Promise<unknown>,
+    operacion: () => Promise<MediaInmueble | void>,
     textoEnCurso: string,
     textoExito: string,
+    aplicarLocal: (respuesta: MediaInmueble | void) => void,
   ): Promise<boolean> {
     if (ocupado) return false;
     setEnCurso(textoEnCurso);
     setError(null);
     setExito(null);
     try {
-      await operacion();
-      await recargar();
+      const respuesta = await operacion();
+      if (!(await recargar())) aplicarLocal(respuesta);
       setExito(textoExito);
       return true;
     } catch (causa: unknown) {
@@ -98,6 +114,11 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
       () => añadirMedia(inmueble.id, { tipo, ruta, titulo: titulo === '' ? null : titulo }),
       'Añadiendo…',
       'Elemento añadido a la galería.',
+      // Recarga caída ⇒ al menos se encola la fila creada (el siguiente
+      // refresco exitoso la reordenará con el resto).
+      (respuesta) => {
+        if (respuesta) setMedias((prev) => [...prev, respuesta]);
+      },
     ).then((ok) => {
       if (ok) {
         setRutaNueva('');
@@ -114,6 +135,9 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
       () => subirMedia(inmueble.id, archivo),
       `Subiendo ${archivo.name}…`,
       `${archivo.name} subido correctamente.`,
+      (respuesta) => {
+        if (respuesta) setMedias((prev) => [...prev, respuesta]);
+      },
     ).then(() => {
       // Se limpia el input para poder volver a subir el mismo archivo.
       entrada.value = '';
@@ -143,6 +167,12 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
                   () => actualizarMedia(inmueble.id, media.id, cambios),
                   'Guardando…',
                   'Cambios guardados.',
+                  () =>
+                    setMedias((prev) =>
+                      prev.map((fila) =>
+                        fila.id === media.id ? { ...fila, ...cambios } : fila,
+                      ),
+                    ),
                 )
               }
               onEliminar={() =>
@@ -150,6 +180,7 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
                   () => eliminarMedia(inmueble.id, media.id),
                   'Eliminando…',
                   'Elemento eliminado de la galería.',
+                  () => setMedias((prev) => prev.filter((fila) => fila.id !== media.id)),
                 )
               }
             />
