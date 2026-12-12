@@ -85,6 +85,38 @@ describe('GaleriaInmueble', () => {
     expect(primera).toHaveAttribute('aria-current', 'false');
   });
 
+  it('tras_clicar_una_miniatura_las_flechas_del_teclado_siguen_funcionando', async () => {
+    const usuario = userEvent.setup();
+    pintar();
+
+    // El foco queda en la miniatura (dentro del group): ←/→ deben seguir vivas.
+    await usuario.click(screen.getByRole('button', { name: `Ver foto 2: ${ALT}` }));
+    expect(screen.getByRole('button', { name: `Ver foto 2: ${ALT}` })).toHaveFocus();
+
+    await usuario.keyboard('{ArrowRight}');
+    expect(screen.getByRole('status')).toHaveTextContent('Foto 3 de 3');
+
+    await usuario.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('status')).toHaveTextContent('Foto 2 de 3');
+  });
+
+  it('si_la_imagen_de_una_miniatura_falla_se_sustituye_por_una_superficie_neutra', () => {
+    pintar();
+
+    const segundaMiniatura = screen.getByRole('button', { name: `Ver foto 2: ${ALT}` });
+    const imagen = segundaMiniatura.querySelector('img');
+    expect(imagen).not.toBeNull();
+
+    fireEvent.error(imagen as Element);
+
+    // Sin icono roto: la miniatura conserva el botón y pinta el fondo neutro.
+    expect(segundaMiniatura.querySelector('img')).toBeNull();
+    expect(segundaMiniatura.querySelector('span.bg-superficie-alta')).not.toBeNull();
+    expect(segundaMiniatura).toHaveAttribute('aria-label', `Ver foto 2: ${ALT}`);
+    // El resto de la tira no se ve afectada.
+    expect(document.querySelectorAll('ul img')).toHaveLength(2);
+  });
+
   it('renderiza_el_video_del_tour_despues_de_las_fotos_con_su_titulo', () => {
     pintar();
 

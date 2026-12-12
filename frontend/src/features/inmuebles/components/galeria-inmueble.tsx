@@ -15,6 +15,14 @@ type GaleriaInmuebleProps = Readonly<{
   alt: string;
 }>;
 
+type MiniaturaProps = Readonly<{
+  /** `aria-label` completo del botón (`Ver foto N: …`). */
+  etiqueta: string;
+  ruta: string;
+  activa: boolean;
+  onSeleccionar: () => void;
+}>;
+
 const CLASE_FOCO = 'rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-acento-nogal';
 const CLASE_MINIATURA =
   'block border transition-colors focus-visible:ring-2 focus-visible:ring-acento-nogal';
@@ -26,9 +34,10 @@ function porOrden(a: MediaInmueble, b: MediaInmueble): number {
 /**
  * Galería de la ficha: foto principal + tira de miniaturas con contador
  * accesible (`role="status"`), navegación por botones ←/→ y flechas del
- * teclado, y — DESPUÉS de las fotos, como sección aparte con su título —
- * el "Tour en vídeo". Sin `media` (o sin fotos seguras) se degrada a la
- * portada `imagenUrl`, que es el comportamiento anterior de la ficha.
+ * teclado — el `role="group"` envuelve TAMBIÉN la tira, así que tras clicar
+ * una miniatura las flechas siguen funcionando — y, DESPUÉS de las fotos,
+ * la sección "Tour en vídeo". Sin `media` (o sin fotos seguras) se degrada
+ * a la portada `imagenUrl`, que es el comportamiento anterior de la ficha.
  */
 export function GaleriaInmueble({ media, imagenUrl, alt }: GaleriaInmuebleProps) {
   const [indice, setIndice] = useState(0);
@@ -75,6 +84,11 @@ export function GaleriaInmueble({ media, imagenUrl, alt }: GaleriaInmuebleProps)
 
   return (
     <>
+      {/*
+        El group envuelve foto + contador + miniaturas: el foco de una
+        miniatura queda DENTRO y las flechas del teclado burbujean hasta
+        `alTeclear` (si la tira quedara fuera, al clicar dejarían de funcionar).
+      */}
       <div
         role="group"
         aria-label="Galería de fotos del inmueble"
@@ -106,38 +120,61 @@ export function GaleriaInmueble({ media, imagenUrl, alt }: GaleriaInmuebleProps)
             →
           </Boton>
         </div>
-      </div>
 
-      {total > 1 ? (
-        <ul
-          aria-label="Miniaturas de la galería"
-          className="mt-3 grid list-none grid-cols-6 gap-2 sm:grid-cols-12"
-        >
-          {fotos.map((foto, i) => (
-            <li key={`${foto.orden}-${foto.ruta}`}>
-              <button
-                type="button"
-                aria-label={`Ver foto ${i + 1}: ${altDe(foto)}`}
-                aria-current={i === posicion}
-                onClick={() => setIndice(i)}
-                className={`${CLASE_MINIATURA} ${i === posicion ? 'border-acento-nogal' : 'border-borde'}`}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={foto.ruta}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  className="aspect-square w-full rounded-md object-cover"
+        {total > 1 ? (
+          <ul
+            aria-label="Miniaturas de la galería"
+            className="mt-3 grid list-none grid-cols-6 gap-2 sm:grid-cols-12"
+          >
+            {fotos.map((foto, i) => (
+              <li key={`${foto.orden}-${foto.ruta}`}>
+                <Miniatura
+                  etiqueta={`Ver foto ${i + 1}: ${altDe(foto)}`}
+                  ruta={foto.ruta}
+                  activa={i === posicion}
+                  onSeleccionar={() => setIndice(i)}
                 />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
 
       <SeccionVideo videos={videos} />
     </>
+  );
+}
+
+/**
+ * Miniatura de la tira: si la imagen falla se sustituye por una superficie
+ * neutra (`bg-superficie-alta`, mismo patrón que `FotoInmueble`) en vez del
+ * icono roto del navegador.
+ */
+function Miniatura({ etiqueta, ruta, activa, onSeleccionar }: MiniaturaProps) {
+  const [falla, setFalla] = useState(false);
+
+  return (
+    <button
+      type="button"
+      aria-label={etiqueta}
+      aria-current={activa}
+      onClick={onSeleccionar}
+      className={`${CLASE_MINIATURA} ${activa ? 'border-acento-nogal' : 'border-borde'}`}
+    >
+      {falla ? (
+        <span aria-hidden="true" className="aspect-square w-full rounded-md bg-superficie-alta" />
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={ruta}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setFalla(true)}
+          className="aspect-square w-full rounded-md object-cover"
+        />
+      )}
+    </button>
   );
 }
 
