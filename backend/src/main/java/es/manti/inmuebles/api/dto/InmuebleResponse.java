@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
 /** Detalle completo de un inmueble (GET /api/v1/inmuebles/{id}). */
 @Schema(description = "Detalle completo de un inmueble")
@@ -64,6 +65,10 @@ public record InmuebleResponse(
 
         @Schema(description = "Destacado en la portada", example = "false")
         boolean destacado,
+
+        @Schema(description = "Galería multimedia ordenada por `orden`; vacía si no hay. "
+                + "Sólo en el detalle (issue #18)")
+        List<MediaResponse> media,
 
         @Schema(description = "Fecha de alta (ISO-8601)", example = "2026-09-01T10:00:00Z")
         Instant createdAt,

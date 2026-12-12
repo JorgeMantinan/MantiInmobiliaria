@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.util.List;
 
 /**
  * Backoffice de inmuebles. Autorización de ROL a nivel de CLASE:
@@ -62,7 +63,7 @@ public class AdminInmuebleController {
         Inmueble creado = service.crear(mapper.toDatos(request));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .location(URI.create("/api/v1/inmuebles/" + creado.getId()))
-                .body(mapper.toResponse(creado));
+                .body(mapper.toResponse(creado, List.of()));
     }
 
     @PutMapping("/{id}")
@@ -87,7 +88,7 @@ public class AdminInmuebleController {
             @PathVariable Long id,
             @Valid @RequestBody InmuebleRequest request) {
         Inmueble actualizado = service.actualizar(id, mapper.toDatos(request));
-        return ResponseEntity.ok(mapper.toResponse(actualizado));
+        return ResponseEntity.ok(mapper.toResponse(actualizado, List.of()));
     }
 
     @DeleteMapping("/{id}")
