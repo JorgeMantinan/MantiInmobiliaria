@@ -59,7 +59,9 @@ if (Testa-Puerto 8080) {
         Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if (-not $jar) {
         Write-Host "[2/3] Compilando el jar la primera vez (mvnw -DskipTests package)..."
-        & backend\mvnw.cmd -q -DskipTests package | Out-Null
+        Push-Location backend
+        .\mvnw.cmd -q -DskipTests package | Out-Null
+        Pop-Location
         $jar = Get-ChildItem backend\target\manti-backend-*.jar |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
     }
