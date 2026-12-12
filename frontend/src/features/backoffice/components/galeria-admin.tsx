@@ -15,12 +15,29 @@ type GaleriaAdminProps = Readonly<{
   inmueble: InmuebleDetalle;
 }>;
 
+type AltasMediaProps = Readonly<{
+  /** true ⇒ una mutación está en vuelo (inputs y botones deshabilitados). */
+  ocupado: boolean;
+  /** Alta por ruta `/media/…`; `true` ⇒ creada (el hijo limpia sus inputs). */
+  onAnadir: (ruta: string, titulo: string | null) => Promise<boolean>;
+  /** Subida de archivo multipart; `true` ⇒ creada. */
+  onSubir: (archivo: File) => Promise<boolean>;
+}>;
+
 type FilaMediaAdminProps = Readonly<{
   media: MediaInmueble;
-  /** true ⇒ hay una mutación en vuelo (inputs y botones deshabilitados). */
+  /** true ⇒ hay un DELETE en vuelo para esta fila (acciones deshabilitadas). */
   ocupado: boolean;
   onGuardar: (cambios: MediaEdicion) => void;
   onEliminar: () => void;
+}>;
+
+type ListaMediaAdminProps = Readonly<{
+  medias: readonly MediaInmueble[];
+  /** true ⇒ una mutación está en vuelo (filas deshabilitadas). */
+  ocupado: boolean;
+  onGuardar: (media: MediaInmueble, cambios: MediaEdicion) => void;
+  onEliminar: (media: MediaInmueble) => void;
 }>;
 
 const ACEPTADOS = '.webp,.jpg,.jpeg,.png,.mp4,.webm';
@@ -49,14 +66,9 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
   const [enCurso, setEnCurso] = useState<string | null>(null);
   const [exito, setExito] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [errorRuta, setErrorRuta] = useState<string | null>(null);
-  /** Inputs controlados del alta por ruta (sin `<form>`: el padre ya tiene el suyo). */
-  const [rutaNueva, setRutaNueva] = useState('');
-  const [tituloNuevo, setTituloNuevo] = useState('');
   const ocupado = enCurso !== null;
   /** Aviso de éxito: recibe el foco tras un borrado (el gatillo se desmonta). */
   const avisoRef = useRef<HTMLParagraphElement | null>(null);
-  /** true ⇒ cuando se pinte el aviso de éxito hay que enfocarlo (borrado). */
   const enfocarAviso = useRef(false);
 
   useEffect(() => {
@@ -67,10 +79,9 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
   }, [exito]);
 
   /**
-   * Recarga la lista desde el detalle. Lleva SU PROPIO `catch`: la mutación
-   * que la precede YA se aplicó, así que un fallo aquí no debe pintarse como
-   * error de la operación (el caller repone la lista en local vía
-   * `aplicarLocal`). `false` ⇒ no se ha podido refrescar.
+   * Recarga desde el detalle con catch PROPIO: la mutación previa ya se
+   * aplicó, así que un fallo aquí NO es un error de la operación (el caller
+   * repone la lista en local con `aplicarLocal`). `false` ⇒ sin refrescar.
    */
   async function recargar(): Promise<boolean> {
     try {
@@ -82,11 +93,7 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
     }
   }
 
-  /**
-   * Ejecuta una mutación con sus estados; `true` ⇒ éxito. Si la recarga
-   * posterior falla, `aplicarLocal(respuesta)` deja la lista consistente con
-   * el cambio que acaba de aplicarse en el servidor.
-   */
+  /** Mutación con sus estados; `true` ⇒ éxito. Si la recarga falla, `aplicarLocal` repone la lista. */
   async function ejecutar(
     operacion: () => Promise<MediaInmueble | void>,
     textoEnCurso: string,
@@ -110,48 +117,58 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
     }
   }
 
-  function alAnadir(): void {
-    const ruta = rutaNueva.trim();
-    const titulo = tituloNuevo.trim();
-
-    if (!ruta.startsWith('/media/')) {
-      setErrorRuta('La ruta debe empezar por /media/ (p. ej. /media/inmuebles/7/13.webp).');
-      return;
-    }
-    setErrorRuta(null);
-    // El tipo se deduce de la extensión: el contrato admite FOTO y VIDEO.
-    const tipo = /\.(mp4|webm)$/i.test(ruta) ? 'VIDEO' : 'FOTO';
-    void ejecutar(
-      () => añadirMedia(inmueble.id, { tipo, ruta, titulo: titulo === '' ? null : titulo }),
-      'Añadiendo…',
-      'Elemento añadido a la galería.',
-      // Recarga caída ⇒ al menos se encola la fila creada (el siguiente
-      // refresco exitoso la reordenará con el resto).
-      (respuesta) => {
-        if (respuesta) setMedias((prev) => [...prev, respuesta]);
-      },
-    ).then((ok) => {
-      if (ok) {
-        setRutaNueva('');
-        setTituloNuevo('');
-      }
+  /** Añadir por ruta o subida: encola la fila creada si la recarga falla. */
+  function anadirFila(
+    operacion: () => Promise<MediaInmueble>,
+    textoEnCurso: string,
+    textoExito: string,
+  ): Promise<boolean> {
+    return ejecutar(operacion, textoEnCurso, textoExito, (respuesta) => {
+      if (respuesta) setMedias((prev) => [...prev, respuesta]);
     });
   }
 
-  function alSubir(evento: ChangeEvent<HTMLInputElement>): void {
-    const entrada = evento.currentTarget;
-    const archivo = entrada.files?.[0];
-    if (archivo === undefined) return;
-    void ejecutar(
+  /** Añade una fila por ruta; el tipo se deduce de la extensión (.mp4/.webm). */
+  function anadirPorRuta(ruta: string, titulo: string | null): Promise<boolean> {
+    const tipo = /\.(mp4|webm)$/i.test(ruta) ? 'VIDEO' : 'FOTO';
+    return anadirFila(
+      () => añadirMedia(inmueble.id, { tipo, ruta, titulo }),
+      'Añadiendo…',
+      'Elemento añadido a la galería.',
+    );
+  }
+
+  function subirArchivo(archivo: File): Promise<boolean> {
+    return anadirFila(
       () => subirMedia(inmueble.id, archivo),
       `Subiendo ${archivo.name}…`,
       `${archivo.name} subido correctamente.`,
-      (respuesta) => {
-        if (respuesta) setMedias((prev) => [...prev, respuesta]);
-      },
-    ).then(() => {
-      // Se limpia el input para poder volver a subir el mismo archivo.
-      entrada.value = '';
+    );
+  }
+
+  function guardarMedia(media: MediaInmueble, cambios: MediaEdicion): void {
+    void ejecutar(
+      () => actualizarMedia(inmueble.id, media.id, cambios),
+      'Guardando…',
+      'Cambios guardados.',
+      () =>
+        setMedias((prev) =>
+          prev.map((fila) => (fila.id === media.id ? { ...fila, ...cambios } : fila)),
+        ),
+    );
+  }
+
+  function borrarMedia(media: MediaInmueble): void {
+    // El gatillo ("Sí, borrar") se desmonta con la fila: el foco se lo
+    // lleva el aviso de éxito para no caer a `body`.
+    enfocarAviso.current = true;
+    void ejecutar(
+      () => eliminarMedia(inmueble.id, media.id),
+      'Eliminando…',
+      'Elemento eliminado de la galería.',
+      () => setMedias((prev) => prev.filter((fila) => fila.id !== media.id)),
+    ).then((ok) => {
+      if (!ok) enfocarAviso.current = false;
     });
   }
 
@@ -162,54 +179,72 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
         12 fotos
       </p>
 
-      {medias.length === 0 ? (
-        <p className="rounded-md border border-borde bg-superficie-alta p-4 text-center text-sm text-texto-suave">
-          Todavía no hay fotos ni vídeo. Añade una ruta /media/… o sube un archivo.
-        </p>
-      ) : (
-        <ul className="flex list-none flex-col gap-3">
-          {medias.map((media) => (
-            <FilaMediaAdmin
-              key={media.id}
-              media={media}
-              ocupado={ocupado}
-              onGuardar={(cambios) =>
-                void ejecutar(
-                  () => actualizarMedia(inmueble.id, media.id, cambios),
-                  'Guardando…',
-                  'Cambios guardados.',
-                  () =>
-                    setMedias((prev) =>
-                      prev.map((fila) =>
-                        fila.id === media.id ? { ...fila, ...cambios } : fila,
-                      ),
-                    ),
-                )
-              }
-              onEliminar={() => {
-                // El gatillo ("Sí, borrar") se desmonta con la fila: el foco
-                // se lo lleva el aviso de éxito para no caer a `body`.
-                enfocarAviso.current = true;
-                void ejecutar(
-                  () => eliminarMedia(inmueble.id, media.id),
-                  'Eliminando…',
-                  'Elemento eliminado de la galería.',
-                  () => setMedias((prev) => prev.filter((fila) => fila.id !== media.id)),
-                ).then((ok) => {
-                  if (!ok) enfocarAviso.current = false;
-                });
-              }}
-            />
-          ))}
-        </ul>
-      )}
+      <ListaMediaAdmin
+        medias={medias}
+        ocupado={ocupado}
+        onGuardar={guardarMedia}
+        onEliminar={borrarMedia}
+      />
 
-      {/*
-        Alta por ruta como `<div>` + botón `type="button"`: un `<form>` aquí
-        quedaría ANIDADO dentro del del padre y su submit (clic o Enter
-        implícito) burbujearía disparando el PUT del padre. El Enter de los
-        inputs se bloquea en `bloquearEnterEnInput`.
-      */}
+      {/* Altas (ruta + subida): ver `AltasMedia` — nunca un `<form>` anidado. */}
+      <AltasMedia ocupado={ocupado} onAnadir={anadirPorRuta} onSubir={subirArchivo} />
+
+      {/* `role="status"` ya implica aria-live: anuncia en curso/éxito/error. */}
+      {enCurso !== null && (
+        <p role="status" className="text-sm text-texto-suave">{enCurso}</p>
+      )}
+      {exito !== null && (
+        <p ref={avisoRef} tabIndex={-1} role="status" className="text-sm text-texto">
+          {exito}
+        </p>
+      )}
+      {error !== null && <p role="alert" className={AVISO_ERROR}>{error}</p>}
+    </div>
+  );
+}
+
+/**
+ * Altas de la galería: por ruta `/media/…` y por subida de archivo.
+ *
+ * Va como `<div>` + botones `type="button"` (NUNCA un `<form>`): el bloque
+ * vive dentro del `<form>` del formulario de edición y un form anidado
+ * dispararía su submit por clic o por Enter implícito, mandando el PUT del
+ * padre. El Enter de los inputs se bloquea en `bloquearEnterEnInput`.
+ */
+function AltasMedia({ ocupado, onAnadir, onSubir }: AltasMediaProps) {
+  const [ruta, setRuta] = useState('');
+  const [titulo, setTitulo] = useState('');
+  const [errorRuta, setErrorRuta] = useState<string | null>(null);
+
+  function alAnadir(): void {
+    const rutaLimpia = ruta.trim();
+    const tituloLimpio = titulo.trim();
+
+    if (!rutaLimpia.startsWith('/media/')) {
+      setErrorRuta('La ruta debe empezar por /media/ (p. ej. /media/inmuebles/7/13.webp).');
+      return;
+    }
+    setErrorRuta(null);
+    void onAnadir(rutaLimpia, tituloLimpio === '' ? null : tituloLimpio).then((ok) => {
+      if (ok) {
+        setRuta('');
+        setTitulo('');
+      }
+    });
+  }
+
+  function alSubir(evento: ChangeEvent<HTMLInputElement>): void {
+    const entrada = evento.currentTarget;
+    const archivo = entrada.files?.[0];
+    if (archivo === undefined) return;
+    void onSubir(archivo).then(() => {
+      // Se limpia el input para poder volver a subir el mismo archivo.
+      entrada.value = '';
+    });
+  }
+
+  return (
+    <>
       <div className="flex flex-wrap items-end gap-3 border-t border-borde pt-4">
         <div className={`${CLASE_CAMPO} min-w-56 flex-1`}>
           <label htmlFor="media-ruta" className="text-sm font-medium text-texto">
@@ -219,11 +254,11 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
             id="media-ruta"
             type="text"
             placeholder="/media/inmuebles/7/13.webp"
-            value={rutaNueva}
+            value={ruta}
             aria-invalid={errorRuta !== null}
             aria-describedby={errorRuta === null ? undefined : 'media-ruta-error'}
             disabled={ocupado}
-            onChange={(evento) => setRutaNueva(evento.target.value)}
+            onChange={(evento) => setRuta(evento.target.value)}
             onKeyDown={(evento) => {
               if (evento.key === 'Enter') {
                 evento.preventDefault();
@@ -245,9 +280,9 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
           <input
             id="media-titulo-nuevo"
             type="text"
-            value={tituloNuevo}
+            value={titulo}
             disabled={ocupado}
-            onChange={(evento) => setTituloNuevo(evento.target.value)}
+            onChange={(evento) => setTitulo(evento.target.value)}
             onKeyDown={bloquearEnterEnInput}
             className={CLASE_INPUT}
           />
@@ -273,23 +308,32 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
         </div>
         <p className="text-sm text-texto-suave">Máximo 512 MB por archivo.</p>
       </div>
+    </>
+  );
+}
 
-      {enCurso !== null ? (
-        <p role="status" aria-live="polite" className="text-sm text-texto-suave">
-          {enCurso}
-        </p>
-      ) : null}
-      {exito !== null ? (
-        <p ref={avisoRef} tabIndex={-1} role="status" aria-live="polite" className="text-sm text-texto">
-          {exito}
-        </p>
-      ) : null}
-      {error !== null ? (
-        <p role="alert" className={AVISO_ERROR}>
-          {error}
-        </p>
-      ) : null}
-    </div>
+/** Lista/estado vacío de la galería (mismo patrón de estados que el resto). */
+function ListaMediaAdmin({ medias, ocupado, onGuardar, onEliminar }: ListaMediaAdminProps) {
+  if (medias.length === 0) {
+    return (
+      <p className="rounded-md border border-borde bg-superficie-alta p-4 text-center text-sm text-texto-suave">
+        Todavía no hay fotos ni vídeo. Añade una ruta /media/… o sube un archivo.
+      </p>
+    );
+  }
+
+  return (
+    <ul className="flex list-none flex-col gap-3">
+      {medias.map((media) => (
+        <FilaMediaAdmin
+          key={media.id}
+          media={media}
+          ocupado={ocupado}
+          onGuardar={(cambios) => onGuardar(media, cambios)}
+          onEliminar={() => onEliminar(media)}
+        />
+      ))}
+    </ul>
   );
 }
 
@@ -349,10 +393,7 @@ function FilaMediaAdmin({ media, ocupado, onGuardar, onEliminar }: FilaMediaAdmi
       </span>
 
       <div className={CLASE_CAMPO}>
-        <label
-          htmlFor={`media-orden-${media.id}`}
-          className="text-xs font-medium text-texto"
-        >
+        <label htmlFor={`media-orden-${media.id}`} className="text-xs font-medium text-texto">
           Orden
         </label>
         <input
@@ -368,21 +409,14 @@ function FilaMediaAdmin({ media, ocupado, onGuardar, onEliminar }: FilaMediaAdmi
           className={`${CLASE_INPUT} w-24`}
         />
         {errorOrden !== null ? (
-          <p
-            id={`media-orden-${media.id}-error`}
-            role="alert"
-            className={AVISO_ERROR}
-          >
+          <p id={`media-orden-${media.id}-error`} role="alert" className={AVISO_ERROR}>
             {errorOrden}
           </p>
         ) : null}
       </div>
 
       <div className={`${CLASE_CAMPO} min-w-44 flex-1`}>
-        <label
-          htmlFor={`media-titulo-${media.id}`}
-          className="text-xs font-medium text-texto"
-        >
+        <label htmlFor={`media-titulo-${media.id}`} className="text-xs font-medium text-texto">
           Título
         </label>
         <input
@@ -402,11 +436,7 @@ function FilaMediaAdmin({ media, ocupado, onGuardar, onEliminar }: FilaMediaAdmi
         botón que abrió la confirmación conserva su nodo y recupera el foco.
       */}
       <div className={confirmando ? 'hidden' : 'flex gap-2'}>
-        <Boton
-          variante="secundario"
-          disabled={ocupado}
-          onClick={alGuardar}
-        >
+        <Boton variante="secundario" disabled={ocupado} onClick={alGuardar}>
           Guardar
         </Boton>
         <Boton
