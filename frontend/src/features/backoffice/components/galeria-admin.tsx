@@ -297,6 +297,7 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
 function FilaMediaAdmin({ media, ocupado, onGuardar, onEliminar }: FilaMediaAdminProps) {
   const [orden, setOrden] = useState(String(media.orden));
   const [titulo, setTitulo] = useState(media.titulo ?? '');
+  const [errorOrden, setErrorOrden] = useState<string | null>(null);
   /** true ⇒ esperando la confirmación de borrado (sin `confirm()` del navegador). */
   const [confirmando, setConfirmando] = useState(false);
   /** Botón que abrió la confirmación: ahí vuelve el foco al cerrarla. */
@@ -314,13 +315,28 @@ function FilaMediaAdmin({ media, ocupado, onGuardar, onEliminar }: FilaMediaAdmi
   const etiqueta = media.tipo === 'VIDEO' ? 'Vídeo' : 'Foto';
   const archivo = media.ruta.split('/').pop() ?? media.ruta;
 
-  function cambiosPendientes(): MediaEdicion {
+  /**
+   * Edición pendiente de la fila, o `null` si el orden no es un número
+   * igual o mayor que 0 (el caller lo traduce en mensaje de campo).
+   */
+  function cambiosPendientes(): MediaEdicion | null {
     const ordenLimpio = orden.trim();
-    const ordenValido = ordenLimpio !== '' && !Number.isNaN(Number(ordenLimpio));
+    const numero = Number(ordenLimpio);
+    if (ordenLimpio === '' || !Number.isFinite(numero) || numero < 0) return null;
     return {
-      orden: ordenValido ? Number(ordenLimpio) : media.orden,
+      orden: numero,
       titulo: titulo.trim() === '' ? null : titulo.trim(),
     };
+  }
+
+  function alGuardar(): void {
+    const cambios = cambiosPendientes();
+    if (cambios === null) {
+      setErrorOrden('El orden debe ser un número igual o mayor que 0.');
+      return;
+    }
+    setErrorOrden(null);
+    onGuardar(cambios);
   }
 
   return (
@@ -345,10 +361,21 @@ function FilaMediaAdmin({ media, ocupado, onGuardar, onEliminar }: FilaMediaAdmi
           min={0}
           value={orden}
           disabled={ocupado}
+          aria-invalid={errorOrden !== null}
+          aria-describedby={errorOrden === null ? undefined : `media-orden-${media.id}-error`}
           onChange={(evento) => setOrden(evento.target.value)}
           onKeyDown={bloquearEnterEnInput}
           className={`${CLASE_INPUT} w-24`}
         />
+        {errorOrden !== null ? (
+          <p
+            id={`media-orden-${media.id}-error`}
+            role="alert"
+            className={AVISO_ERROR}
+          >
+            {errorOrden}
+          </p>
+        ) : null}
       </div>
 
       <div className={`${CLASE_CAMPO} min-w-44 flex-1`}>
@@ -378,7 +405,7 @@ function FilaMediaAdmin({ media, ocupado, onGuardar, onEliminar }: FilaMediaAdmi
         <Boton
           variante="secundario"
           disabled={ocupado}
-          onClick={() => onGuardar(cambiosPendientes())}
+          onClick={alGuardar}
         >
           Guardar
         </Boton>

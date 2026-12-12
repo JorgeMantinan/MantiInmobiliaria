@@ -149,6 +149,24 @@ describe('GaleriaAdmin', () => {
     expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
   });
 
+  it.each(['-1', ''])(
+    'con_orden_%s_no_se_envia_y_se_muestra_el_error_en_el_campo',
+    async (valor) => {
+      const usuario = userEvent.setup();
+      render(<GaleriaAdmin inmueble={INMUEBLE} />);
+      const orden = screen.getAllByLabelText('Orden')[0];
+
+      fireEvent.change(orden, { target: { value: valor } });
+      await usuario.click(screen.getAllByRole('button', { name: 'Guardar' })[0]);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'El orden debe ser un número igual o mayor que 0.',
+      );
+      expect(orden).toHaveAttribute('aria-invalid', 'true');
+      expect(apiFetch).not.toHaveBeenCalled();
+    },
+  );
+
   it('subir_archivo_envia_un_formdata_con_el_campo_file', () => {
     render(<GaleriaAdmin inmueble={INMUEBLE} />);
     const archivo = new File(['bytes'], '13.webp', { type: 'image/webp' });
