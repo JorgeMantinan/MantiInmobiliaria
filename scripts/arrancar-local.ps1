@@ -59,7 +59,9 @@ if (Testa-Puerto 8080) {
         Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if (-not $jar) {
         Write-Host "[2/3] Compilando el jar la primera vez (mvnw -DskipTests package)..."
-        & backend\mvnw.cmd -q -DskipTests package | Out-Null
+        Push-Location backend
+        .\mvnw.cmd -q -DskipTests package | Out-Null
+        Pop-Location
         $jar = Get-ChildItem backend\target\manti-backend-*.jar |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
     }
@@ -89,8 +91,9 @@ if (Testa-Puerto 3000) {
     }
     New-Item -ItemType Directory -Force -Path logs | Out-Null
     Write-Host "[3/3] Arrancando frontend (next start, producción)..."
-    Start-Process -FilePath 'npm' `
-        -ArgumentList 'run', 'start' `
+    # npm es npm.cmd: Start-Process no lo lanza directamente, se pasa por cmd.
+    Start-Process -FilePath 'cmd.exe' `
+        -ArgumentList '/c', 'npm', 'run', 'start' `
         -WorkingDirectory "$raiz\frontend" `
         -WindowStyle Hidden `
         -RedirectStandardOutput "$raiz\logs\frontend.log" `
