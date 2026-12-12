@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FormularioInmueble } from '@/features/backoffice/components/formulario-inmueble';
-import type { InmuebleDetalle } from '@/features/inmuebles/types';
+import type { InmuebleDetalle, MediaInmueble } from '@/features/inmuebles/types';
 import { apiFetch, ApiError } from '@/lib/api';
 
 const navegacion = vi.hoisted(() => ({ push: vi.fn() }));
@@ -40,6 +40,11 @@ const DETALLE: InmuebleDetalle = {
   updatedAt: '2026-10-02T10:00:00Z',
   media: [],
 };
+
+/** Fila de galería para probar las acciones por fila dentro del form padre. */
+const MEDIA_FILA: readonly MediaInmueble[] = [
+  { id: 11, tipo: 'FOTO', ruta: '/media/inmuebles/7/01.webp', orden: 1, titulo: 'Salón' },
+];
 
 /** Rellena el form mínimo VÁLIDO (lo demás opcional). */
 async function rellenarValido(usuario: ReturnType<typeof userEvent.setup>): Promise<void> {
@@ -223,5 +228,86 @@ describe('FormularioInmueble — edición (PUT)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/ya estaba eliminado/);
     expect(navegacion.push).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * Regresión de la review PR #124: la galería renderizaba un `<form>` DENTRO
+ * del `<form>` del formulario padre, así que "Añadir" (o Enter) burbujeaba y
+ * disparaba TAMBIÉN el PUT del padre + `router.push`.
+ */
+describe('FormularioInmueble — galería sin submit cruzado', () => {
+  /** Enruta la API: POST de media ⇒ fila creada; recarga ⇒ detalle; el resto (PUT) ⇒ éxito. */
+  function instalarApi(): void {
+    vi.mocked(apiFetch).mockImplementation(async (ruta: string, opciones = {}) => {
+      if (ruta === '/api/v1/admin/inmuebles/7/media' && opciones.method === 'POST') {
+        return { id: 99, tipo: 'FOTO', ruta: '/media/inmuebles/7/13.webp', orden: 13, titulo: null };
+      }
+      if (ruta.startsWith('/api/v1/inmuebles/')) {
+        return { ...DETALLE, media: [] };
+      }
+      return { id: 7 };
+    });
+  }
+
+  function expectSinPutNiNavegacion(): void {
+    expect(apiFetch).not.toHaveBeenCalledWith(
+      '/api/v1/admin/inmuebles/7',
+      expect.objectContaining({ method: 'PUT' }),
+    );
+    expect(navegacion.push).not.toHaveBeenCalled();
+  }
+
+  it('pulsar_anadir_envia_el_alta_de_media_sin_disparar_el_put_del_padre', async () => {
+    instalarApi();
+    const usuario = userEvent.setup();
+    // El form precargado con DETALLE ya es válido (idéntico al test del 409):
+    // si hubiera submit cruzado, el padre haría PUT + navigate.
+    render(<FormularioInmueble inicial={DETALLE} />);
+
+    await usuario.type(
+      screen.getByLabelText('Ruta de la imagen (/media/…)'),
+      '/media/inmuebles/7/13.webp',
+    );
+    await usuario.click(screen.getByRole('button', { name: 'Añadir' }));
+
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith('/api/v1/admin/inmuebles/7/media', {
+        method: 'POST',
+        body: { tipo: 'FOTO', ruta: '/media/inmuebles/7/13.webp', titulo: null },
+      }),
+    );
+    expectSinPutNiNavegacion();
+  });
+
+  it('enter_en_el_campo_de_ruta_alta_la_media_sin_disparar_el_put_del_padre', async () => {
+    instalarApi();
+    const usuario = userEvent.setup();
+    render(<FormularioInmueble inicial={DETALLE} />);
+
+    await usuario.type(
+      screen.getByLabelText('Ruta de la imagen (/media/…)'),
+      '/media/inmuebles/7/13.webp{Enter}',
+    );
+
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith(
+        '/api/v1/admin/inmuebles/7/media',
+        expect.objectContaining({ method: 'POST' }),
+      ),
+    );
+    expectSinPutNiNavegacion();
+  });
+
+  it('enter_en_el_campo_de_titulo_de_una_fila_tampoco_envia_el_padre', async () => {
+    instalarApi();
+    const usuario = userEvent.setup();
+    render(<FormularioInmueble inicial={{ ...DETALLE, media: MEDIA_FILA }} />);
+
+    await usuario.type(screen.getByLabelText('Título'), 'Salón{Enter}');
+
+    // Ni PUT del padre ni POST de media: sólo un keydown bloqueado.
+    expectSinPutNiNavegacion();
+    expect(apiFetch).not.toHaveBeenCalled();
   });
 });

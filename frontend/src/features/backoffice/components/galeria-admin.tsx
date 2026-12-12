@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { ChangeEvent, FormEvent } from 'react';
+import type { ChangeEvent, KeyboardEvent } from 'react';
 import { AVISO_ERROR } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
 import { obtenerInmueble } from '@/features/inmuebles/api';
@@ -29,6 +29,16 @@ const CLASE_INPUT =
   'rounded-md border border-borde bg-superficie px-3 py-2 text-texto outline-none transition-colors focus:ring-2 focus:ring-acento-nogal disabled:opacity-60';
 
 /**
+ * Enter en un input NO debe activar el submit IMPLÍCITO del formulario padre
+ * (la galería vive dentro del `<form>` de `FormularioInmueble`: sin este
+ * guard, Enter en cualquier campo haría PUT + `router.push` del padre).
+ * Los `<button>` quedan fuera: sus handlers de teclado no llevan este guard.
+ */
+function bloquearEnterEnInput(evento: KeyboardEvent<HTMLInputElement>): void {
+  if (evento.key === 'Enter') evento.preventDefault();
+}
+
+/**
  * Galería del inmueble en el backoffice: lista las medias con editable
  * orden/título (PATCH), alta por ruta `/media/…` (POST), subida de archivo
  * (multipart `file`) y borrado en dos pasos (patrón del resto del backoffice).
@@ -40,6 +50,9 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
   const [exito, setExito] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorRuta, setErrorRuta] = useState<string | null>(null);
+  /** Inputs controlados del alta por ruta (sin `<form>`: el padre ya tiene el suyo). */
+  const [rutaNueva, setRutaNueva] = useState('');
+  const [tituloNuevo, setTituloNuevo] = useState('');
   const ocupado = enCurso !== null;
 
   async function recargar(): Promise<void> {
@@ -70,12 +83,9 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
     }
   }
 
-  function alAnadir(evento: FormEvent<HTMLFormElement>): void {
-    evento.preventDefault();
-    const formulario = evento.currentTarget;
-    const datos = new FormData(formulario);
-    const ruta = String(datos.get('ruta') ?? '').trim();
-    const titulo = String(datos.get('titulo') ?? '').trim();
+  function alAnadir(): void {
+    const ruta = rutaNueva.trim();
+    const titulo = tituloNuevo.trim();
 
     if (!ruta.startsWith('/media/')) {
       setErrorRuta('La ruta debe empezar por /media/ (p. ej. /media/inmuebles/7/13.webp).');
@@ -89,7 +99,10 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
       'Añadiendo…',
       'Elemento añadido a la galería.',
     ).then((ok) => {
-      if (ok) formulario.reset();
+      if (ok) {
+        setRutaNueva('');
+        setTituloNuevo('');
+      }
     });
   }
 
@@ -144,23 +157,32 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
         </ul>
       )}
 
-      <form
-        onSubmit={alAnadir}
-        noValidate
-        className="flex flex-wrap items-end gap-3 border-t border-borde pt-4"
-      >
+      {/*
+        Alta por ruta como `<div>` + botón `type="button"`: un `<form>` aquí
+        quedaría ANIDADO dentro del del padre y su submit (clic o Enter
+        implícito) burbujearía disparando el PUT del padre. El Enter de los
+        inputs se bloquea en `bloquearEnterEnInput`.
+      */}
+      <div className="flex flex-wrap items-end gap-3 border-t border-borde pt-4">
         <div className={`${CLASE_CAMPO} min-w-56 flex-1`}>
           <label htmlFor="media-ruta" className="text-sm font-medium text-texto">
             Ruta de la imagen (/media/…)
           </label>
           <input
             id="media-ruta"
-            name="ruta"
             type="text"
             placeholder="/media/inmuebles/7/13.webp"
+            value={rutaNueva}
             aria-invalid={errorRuta !== null}
             aria-describedby={errorRuta === null ? undefined : 'media-ruta-error'}
             disabled={ocupado}
+            onChange={(evento) => setRutaNueva(evento.target.value)}
+            onKeyDown={(evento) => {
+              if (evento.key === 'Enter') {
+                evento.preventDefault();
+                alAnadir();
+              }
+            }}
             className={CLASE_INPUT}
           />
           {errorRuta !== null ? (
@@ -175,16 +197,18 @@ export function GaleriaAdmin({ inmueble }: GaleriaAdminProps) {
           </label>
           <input
             id="media-titulo-nuevo"
-            name="titulo"
             type="text"
+            value={tituloNuevo}
             disabled={ocupado}
+            onChange={(evento) => setTituloNuevo(evento.target.value)}
+            onKeyDown={bloquearEnterEnInput}
             className={CLASE_INPUT}
           />
         </div>
-        <Boton type="submit" disabled={ocupado}>
+        <Boton type="button" disabled={ocupado} onClick={alAnadir}>
           Añadir
         </Boton>
-      </form>
+      </div>
 
       <div className="flex flex-wrap items-end gap-3 border-t border-borde pt-4">
         <div className={CLASE_CAMPO}>
@@ -275,6 +299,7 @@ function FilaMediaAdmin({ media, ocupado, onGuardar, onEliminar }: FilaMediaAdmi
           value={orden}
           disabled={ocupado}
           onChange={(evento) => setOrden(evento.target.value)}
+          onKeyDown={bloquearEnterEnInput}
           className={`${CLASE_INPUT} w-24`}
         />
       </div>
@@ -293,6 +318,7 @@ function FilaMediaAdmin({ media, ocupado, onGuardar, onEliminar }: FilaMediaAdmi
           placeholder="Título opcional"
           disabled={ocupado}
           onChange={(evento) => setTitulo(evento.target.value)}
+          onKeyDown={bloquearEnterEnInput}
           className={CLASE_INPUT}
         />
       </div>
