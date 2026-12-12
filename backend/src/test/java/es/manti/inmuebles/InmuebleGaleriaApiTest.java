@@ -76,6 +76,7 @@ class InmuebleGaleriaApiTest {
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.media", hasSize(3)))
+                .andExpect(jsonPath("$.media[0].id").isNumber())
                 .andExpect(jsonPath("$.media[0].orden").value(1))
                 .andExpect(jsonPath("$.media[0].tipo").value("FOTO"))
                 .andExpect(jsonPath("$.media[0].titulo").value("Fachada"))

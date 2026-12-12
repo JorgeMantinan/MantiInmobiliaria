@@ -135,6 +135,7 @@ class AdminInmuebleMediaApiTest {
                                 + id + "/media/")))
                 .andExpect(jsonPath("$.tipo").value("FOTO"))
                 .andExpect(jsonPath("$.orden").value(1))
+                .andExpect(jsonPath("$.id").isNumber())
                 .andReturn().getResponse().getContentAsString();
 
         String ruta = JsonPath.read(cuerpo, "$.ruta");
@@ -227,6 +228,7 @@ class AdminInmuebleMediaApiTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"titulo\":\"Salón reformado\"}"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value((int) mediaId))
                 .andExpect(jsonPath("$.titulo").value("Salón reformado"))
                 .andExpect(jsonPath("$.orden").value(1))
                 .andExpect(jsonPath("$.ruta")
@@ -315,6 +317,7 @@ class AdminInmuebleMediaApiTest {
                                 + id + "/media/")))
                 .andExpect(jsonPath("$.tipo").value("FOTO"))
                 .andExpect(jsonPath("$.titulo").value("Fachada"))
+                .andExpect(jsonPath("$.id").isNumber())
                 .andExpect(jsonPath("$.ruta").value(matchesPattern(
                         "/media/inmuebles/" + id + "/carga-[0-9]+-[0-9]+\\.png")))
                 .andReturn().getResponse().getContentAsString();
