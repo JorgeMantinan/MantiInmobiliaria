@@ -26,6 +26,9 @@ tags:
   description: Listado y detalle público de inmuebles (sin autenticación)
 - name: Mercado
   description: 'Precios oficiales del mercado por zona (fuente: Ministerio de Vivienda y Agenda Urbana)'
+- name: Galería de inmuebles (admin)
+  description: 'Galería multimedia de un inmueble: alta por ruta, actualización, borrado y subida de archivos (requiere rol
+    ADMIN)'
 - name: Swipes
   description: Deck de swipes (like/nope) y favoritos del usuario autenticado
 - name: Profesionales
@@ -341,9 +344,8 @@ paths:
       tags:
       - Auth
       summary: Registra un usuario y le devuelve la sesión (auto-login)
-      description: 'El password se comprueba contra las filtraciones públicas de Have I Been
-        Pwned (k-anonymity, issue #10): si aparece, se responde 400 con `errors[0].field =
-        password`.'
+      description: 'El password se comprueba contra las filtraciones públicas de Have I Been Pwned (k-anonymity, issue #10):
+        si aparece, se responde 400 con `errors[0].field = password`.'
       operationId: registrar
       requestBody:
         content:
@@ -359,8 +361,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthResponse'
         '400':
-          description: Validación fallida o contraseña comprometida en filtraciones públicas
-            (ProblemDetail)
+          description: Validación fallida o contraseña comprometida en filtraciones públicas (ProblemDetail)
           content:
             '*/*':
               schema:
@@ -433,10 +434,9 @@ paths:
       tags:
       - Auth
       summary: Restablece la contraseña con el token del email
-      description: 'Canjea el token de un solo uso: guarda la contraseña nueva con BCrypt, invalida
-        el token y revoca TODA la familia de refresh tokens del usuario (las sesiones abiertas
-        quedan fuera). Si la contraseña nueva aparece en filtraciones públicas (HIBP, issue #10)
-        se responde 400 con `errors[0].field = password` y el token sigue vigente. Rate limit:
+      description: 'Canjea el token de un solo uso: guarda la contraseña nueva con BCrypt, invalida el token y revoca TODA
+        la familia de refresh tokens del usuario (las sesiones abiertas quedan fuera). Si la contraseña nueva aparece en filtraciones
+        públicas (HIBP, issue #10) se responde 400 con `errors[0].field = password` y el token sigue vigente. Rate limit:
         10 peticiones/hora por IP.'
       operationId: restablecerPassword
       requestBody:
@@ -449,8 +449,7 @@ paths:
         '204':
           description: Contraseña actualizada; sesión cerrada
         '400':
-          description: Token inválido, caducado o ya usado, validación fallida o contraseña comprometida
-            (ProblemDetail)
+          description: Token inválido, caducado o ya usado, validación fallida o contraseña comprometida (ProblemDetail)
           content:
             '*/*':
               schema:
@@ -590,9 +589,8 @@ paths:
       tags:
       - Auth
       summary: Autentica con email y password
-      description: 'Además del rate limit por IP, el login aplica backoff exponencial por cuenta
-        tras fallos consecutivos (issue #10) y una ventana por la combinación IP+email (issue
-        #5); ambas responden 429 con Retry-After.'
+      description: 'Además del rate limit por IP, el login aplica backoff exponencial por cuenta tras fallos consecutivos
+        (issue #10) y una ventana por la combinación IP+email (issue #5); ambas responden 429 con Retry-After.'
       operationId: login
       requestBody:
         content:
@@ -614,12 +612,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
         '429':
-          description: Demasiados intentos (rate limit por IP, backoff de la cuenta o ventana
-            IP+email)
+          description: Demasiados intentos (rate limit por IP, backoff de la cuenta o ventana IP+email)
           headers:
             Retry-After:
-              description: Segundos hasta liberar una petición en la ventana de rate limit o
-                hasta que expire el backoff de la cuenta
+              description: Segundos hasta liberar una petición en la ventana de rate limit
               schema:
                 type: string
           content:
@@ -803,6 +799,173 @@ paths:
                 $ref: '#/components/schemas/ProblemDetail'
       security:
       - bearerAuth: []
+  /api/v1/admin/inmuebles/{id}/media:
+    post:
+      tags:
+      - Galería de inmuebles (admin)
+      summary: Añade un elemento a la galería por ruta
+      description: El archivo ya debe estar en el directorio de medios; `ruta` DEBE empezar por `/media/` (400 en caso contrario).
+        Si se omite `orden` se usa `max(orden) + 1`; un `orden` ya ocupado devuelve 409.
+      operationId: crear_1
+      parameters:
+      - name: id
+        in: path
+        description: Identificador del inmueble
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MediaCreateRequest'
+        required: true
+      responses:
+        '201':
+          description: Creado; cabecera Location con el recurso `/api/v1/admin/inmuebles/{id}/media/{mediaId}`
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/MediaResponse'
+        '400':
+          description: 'Validación fallida: `ruta` que no empieza por `/media/`, `orden` negativo o tipo/valores inválidos
+            (ProblemDetail con errors[])'
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '401':
+          description: Sin token
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '403':
+          description: Token sin rol ADMIN
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Inmueble inexistente
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: '`orden` ya ocupado por otra media del mismo inmueble (UNIQUE inmueble_id, orden)'
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '413':
+          description: Cuerpo de la petición superior a 256 KiB (ProblemDetail)
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+      security:
+      - bearerAuth: []
+  /api/v1/admin/inmuebles/{id}/media/upload:
+    post:
+      tags:
+      - Galería de inmuebles (admin)
+      summary: Sube un archivo a la galería (multipart)
+      description: 'Campo `file`; la extensión decide el tipo (webp/jpg/jpeg/png → FOTO, mp4/webm → VIDEO) y el nombre se
+        GENERA en el servidor (`carga-<epoch>-<n>.<ext>`): nunca se usa el del cliente. Tope `manti.media.max-bytes` (512
+        MB). Sin `orden` se usa `max(orden) + 1`.'
+      operationId: subir
+      parameters:
+      - name: id
+        in: path
+        description: Identificador del inmueble
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      - name: titulo
+        in: query
+        description: Título opcional de la foto/vídeo
+        required: false
+        schema:
+          type: string
+          maxLength: 120
+          minLength: 0
+        example: Salón
+      - name: orden
+        in: query
+        description: Posición opcional; si se omite, max(orden) + 1
+        required: false
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+        example: 2
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      responses:
+        '201':
+          description: Archivo guardado y fila creada; cabecera Location con el recurso
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/MediaResponse'
+        '400':
+          description: Archivo ausente/vacío o extensión no admitida (ProblemDetail con errors[])
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '401':
+          description: Sin token
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '403':
+          description: Token sin rol ADMIN
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Inmueble inexistente
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: Nuevo `orden` ya ocupado en la galería
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '413':
+          description: Archivo por encima del tope de 512 MB (el filtro de cuerpo corta antes por Content-Length)
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '415':
+          description: La petición no es multipart/form-data
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+      security:
+      - bearerAuth: []
   /api/v1/alertas/{id}:
     delete:
       tags:
@@ -972,6 +1135,127 @@ paths:
         '409':
           description: 'Conflicto de concurrencia: otro administrador modificó al profesional entre la lectura y la escritura
             (type `conflicto-concurrencia`; recarga la lista)'
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '413':
+          description: Cuerpo de la petición superior a 256 KiB (ProblemDetail)
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+      security:
+      - bearerAuth: []
+  /api/v1/admin/inmuebles/{id}/media/{mediaId}:
+    delete:
+      tags:
+      - Galería de inmuebles (admin)
+      summary: Elimina un elemento de la galería
+      description: Borra la fila; el archivo se conserva en disco (no se destruyen bytes por una petición administrativa).
+      operationId: eliminar_1
+      parameters:
+      - name: id
+        in: path
+        description: Identificador del inmueble
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      - name: mediaId
+        in: path
+        description: Identificador del elemento de la galería
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 3
+      responses:
+        '204':
+          description: Eliminado (sin cuerpo)
+        '401':
+          description: Sin token
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '403':
+          description: Token sin rol ADMIN
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Inmueble o media inexistente (o media de OTRO inmueble)
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+      security:
+      - bearerAuth: []
+    patch:
+      tags:
+      - Galería de inmuebles (admin)
+      summary: Actualiza orden y/o título de un elemento (PATCH parcial)
+      description: Sólo se modifican los campos enviados; `ruta` y `tipo` no cambian.
+      operationId: actualizar_1
+      parameters:
+      - name: id
+        in: path
+        description: Identificador del inmueble
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 1
+      - name: mediaId
+        in: path
+        description: Identificador del elemento de la galería
+        required: true
+        schema:
+          type: integer
+          format: int64
+        example: 3
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MediaUpdateRequest'
+        required: true
+      responses:
+        '200':
+          description: Elemento actualizado
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/MediaResponse'
+        '400':
+          description: Validación fallida (ProblemDetail con errors[])
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '401':
+          description: Sin token
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '403':
+          description: Token sin rol ADMIN
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Inmueble o media inexistente (o media de OTRO inmueble)
+          content:
+            '*/*':
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: Nuevo `orden` ya ocupado en la galería
           content:
             '*/*':
               schema:
@@ -1740,6 +2024,11 @@ components:
           type: boolean
           description: Destacado en la portada
           example: false
+        media:
+          type: array
+          description: 'Galería multimedia ordenada por `orden`; vacía si no hay. Sólo en el detalle (issue #18)'
+          items:
+            $ref: '#/components/schemas/MediaResponse'
         createdAt:
           type: string
           format: date-time
@@ -1750,6 +2039,35 @@ components:
           format: date-time
           description: Última modificación (ISO-8601)
           example: '2026-09-01T10:00:00Z'
+    MediaResponse:
+      type: object
+      description: Elemento de la galería multimedia de un inmueble
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Identificador del elemento de la galería
+          example: 3
+        tipo:
+          type: string
+          description: Tipo de elemento
+          enum:
+          - FOTO
+          - VIDEO
+          example: FOTO
+        ruta:
+          type: string
+          description: Ruta pública servida por el frontend
+          example: /media/inmuebles/1/01.webp
+        orden:
+          type: integer
+          format: int32
+          description: Posición en la galería (única por inmueble)
+          example: 1
+        titulo:
+          type: string
+          description: Título descriptivo de la foto; null si no consta
+          example: Salón
     SwipeRequest:
       type: object
       description: Decisión de un swipe sobre un inmueble
@@ -2124,6 +2442,39 @@ components:
           format: date-time
           description: Instante de descarga de los dos ficheros (ISO-8601)
           example: '2026-10-11T15:20:07Z'
+    MediaCreateRequest:
+      type: object
+      description: Alta de un elemento de la galería por ruta
+      properties:
+        tipo:
+          type: string
+          description: Tipo de elemento
+          enum:
+          - FOTO
+          - VIDEO
+          example: FOTO
+        ruta:
+          type: string
+          description: Ruta pública del archivo dentro de /media/
+          example: /media/inmuebles/1/01.webp
+          maxLength: 300
+          minLength: 0
+          pattern: ^/media/(?!.*\.\.)[A-Za-z0-9._/-]+$
+        orden:
+          type: integer
+          format: int32
+          description: Posición en la galería; si se omite se usa max(orden)+1
+          example: 1
+          minimum: 0
+        titulo:
+          type: string
+          description: Título descriptivo
+          example: Salón con balcón
+          maxLength: 120
+          minLength: 0
+      required:
+      - ruta
+      - tipo
     AlertaActualizarRequest:
       type: object
       description: Actualización parcial de una alerta (nombre y/o actividad)
@@ -2147,6 +2498,22 @@ components:
           pattern: ACTIVO|RECHAZADO
       required:
       - estado
+    MediaUpdateRequest:
+      type: object
+      description: Actualización parcial de un elemento de la galería
+      properties:
+        orden:
+          type: integer
+          format: int32
+          description: Nueva posición en la galería
+          example: 2
+          minimum: 0
+        titulo:
+          type: string
+          description: Nuevo título
+          example: Salón reformado
+          maxLength: 120
+          minLength: 0
     InmuebleSummary:
       type: object
       description: Resumen de un inmueble para tarjetas de listado
@@ -2208,12 +2575,17 @@ components:
           example: Madrid
         imagenUrl:
           type: string
-          description: Imagen principal (URL https)
+          description: Imagen principal (URL https o ruta /media/ en dev)
           example: https://picsum.photos/seed/inm1/800/600
         destacado:
           type: boolean
           description: Destacado en la portada
           example: false
+        totalFotos:
+          type: integer
+          format: int32
+          description: 'Nº de elementos de la galería (filas de inmueble_media); 0 si no tiene galería (issue #18)'
+          example: 12
         lat:
           type: number
           format: double

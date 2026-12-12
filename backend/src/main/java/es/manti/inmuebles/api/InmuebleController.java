@@ -5,6 +5,7 @@ import es.manti.inmuebles.api.dto.InmueblePage;
 import es.manti.inmuebles.api.dto.InmuebleResponse;
 import es.manti.inmuebles.application.BusquedaInmuebleService;
 import es.manti.inmuebles.application.BusquedaInmueblesCommand;
+import es.manti.inmuebles.application.DetalleInmueble;
 import es.manti.inmuebles.application.ListadoInmuebles;
 import es.manti.inmuebles.domain.EstadoInmueble;
 import es.manti.inmuebles.domain.TipoInmueble;
@@ -130,7 +131,8 @@ public class InmuebleController {
     public ResponseEntity<InmuebleResponse> detalle(
             @Parameter(description = "Identificador del inmueble", example = "1")
             @PathVariable Long id) {
+        DetalleInmueble detalle = service.detalle(id);
         return ResponseEntity.ok().cacheControl(CACHE_PUBLICO).varyBy(HttpHeaders.ORIGIN)
-                .body(mapper.toResponse(service.detalle(id)));
+                .body(mapper.toResponse(detalle.inmueble(), detalle.media()));
     }
 }
