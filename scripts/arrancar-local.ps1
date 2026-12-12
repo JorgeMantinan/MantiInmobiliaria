@@ -91,8 +91,9 @@ if (Testa-Puerto 3000) {
     }
     New-Item -ItemType Directory -Force -Path logs | Out-Null
     Write-Host "[3/3] Arrancando frontend (next start, producción)..."
-    Start-Process -FilePath 'npm' `
-        -ArgumentList 'run', 'start' `
+    # npm es npm.cmd: Start-Process no lo lanza directamente, se pasa por cmd.
+    Start-Process -FilePath 'cmd.exe' `
+        -ArgumentList '/c', 'npm', 'run', 'start' `
         -WorkingDirectory "$raiz\frontend" `
         -WindowStyle Hidden `
         -RedirectStandardOutput "$raiz\logs\frontend.log" `
