@@ -124,6 +124,7 @@ class AdminInmuebleMediaApiTest {
     @Test
     void crear_comoAdmin_devuelve201ConLocationYSeVeEnElDetallePublico() throws Exception {
         long id = crearInmuebleComoAdmin();
+        prepararArchivoEnDisco(id, "01.webp");
 
         String cuerpo = mockMvc.perform(post(rutaMedia(id))
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
@@ -150,6 +151,7 @@ class AdminInmuebleMediaApiTest {
         long id = crearInmuebleComoAdmin();
         insertarMedia(id, (short) 1);
         insertarMedia(id, (short) 2);
+        prepararArchivoEnDisco(id, "03.webp");
 
         mockMvc.perform(post(rutaMedia(id))
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
@@ -185,9 +187,29 @@ class AdminInmuebleMediaApiTest {
                 .andExpect(jsonPath("$.errors[0].field").value("ruta"));
     }
 
+    /** El alta por ruta no puede apuntar a un fichero que no está en disco. */
+    @Test
+    void crear_conRutaSinArchivoEnDisco_devuelve400ConErrors() throws Exception {
+        long id = crearInmuebleComoAdmin();
+
+        mockMvc.perform(post(rutaMedia(id))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpoMedia("/media/inmuebles/" + id + "/no-existe.webp", null)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errors[0].field").value("ruta"));
+
+        Integer filas = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM inmueble_media WHERE inmueble_id = ?", Integer.class, id);
+        assertThat(filas).isZero();
+    }
+
     @Test
     void crear_conOrdenDuplicado_devuelve409() throws Exception {
         long id = crearInmuebleComoAdmin();
+        prepararArchivoEnDisco(id, "01.webp");
+        prepararArchivoEnDisco(id, "02.webp");
 
         mockMvc.perform(post(rutaMedia(id))
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
@@ -402,6 +424,32 @@ class AdminInmuebleMediaApiTest {
                 .isFalse();
     }
 
+    /**
+     * Si el INSERT posterior a escribir el archivo choca con la UNIQUE
+     * {@code (inmueble_id, orden)}, el fichero se retira del directorio y sube
+     * el 409: no queda ningún huérfano en disco (review PR #125).
+     */
+    @Test
+    void subir_conOrdenDuplicado_borraElArchivoRecienEscrito() throws Exception {
+        long id = crearInmuebleComoAdmin();
+        insertarMedia(id, (short) 1);
+
+        mockMvc.perform(multipart(rutaMedia(id) + "/upload")
+                        .file(new MockMultipartFile("file", "foto.png", "image/png", PNG_MINIMO))
+                        .param("orden", "1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.type")
+                        .value("https://api.manti.dev/problems/conflicto-integridad"));
+
+        Path carpeta = DIRECTORIO_TEST.resolve("inmuebles").resolve(String.valueOf(id));
+        if (Files.exists(carpeta)) {
+            try (var ficheros = Files.list(carpeta)) {
+                assertThat(ficheros).isEmpty();
+            }
+        }
+    }
+
     @Test
     void subir_conTituloDemasiadoLargo_devuelve400() throws Exception {
         long id = crearInmuebleComoAdmin();
@@ -434,6 +482,7 @@ class AdminInmuebleMediaApiTest {
     void crear_conLaGaleriaLlena_devuelve409() throws Exception {
         long id = crearInmuebleComoAdmin();
         llenarGaleria(id, 100);   // GestionMediaService.MAX_POR_INMUEBLE
+        prepararArchivoEnDisco(id, "99.webp");
 
         mockMvc.perform(post(rutaMedia(id))
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
@@ -496,6 +545,16 @@ class AdminInmuebleMediaApiTest {
                 SELECT ?, 'FOTO', ?, n
                 FROM generate_series(1, """ + filas + ") AS n",
                 inmuebleId, "/media/inmuebles/" + inmuebleId + "/relleno.webp");
+    }
+
+    /**
+     * Escribe el fichero "de verdad" en el directorio de medios de test: el
+     * alta por ruta sólo acepta ficheros que ya están en disco (review PR #125).
+     */
+    private void prepararArchivoEnDisco(long inmuebleId, String nombre) throws IOException {
+        Path carpeta = DIRECTORIO_TEST.resolve("inmuebles").resolve(String.valueOf(inmuebleId));
+        Files.createDirectories(carpeta);
+        Files.write(carpeta.resolve(nombre), PNG_MINIMO);
     }
 
     private long crearInmuebleComoAdmin() throws Exception {

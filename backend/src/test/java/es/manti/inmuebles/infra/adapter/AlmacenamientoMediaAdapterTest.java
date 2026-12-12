@@ -65,4 +65,36 @@ class AlmacenamientoMediaAdapterTest {
                 .isInstanceOf(AlmacenamientoMediaException.class)
                 .hasMessageContaining("manti.media.directorio");
     }
+
+    @Test
+    void existe_soloDentroDelDirectorioYConElFicheroReal() throws IOException {
+        AlmacenamientoMediaAdapter adapter =
+                new AlmacenamientoMediaAdapter(new MediaProperties(directorio.toString(), 512));
+        adapter.guardar(7L, "carga-1.png", new ByteArrayInputStream(new byte[]{1}));
+
+        assertThat(adapter.existe("/media/inmuebles/7/carga-1.png")).isTrue();
+        assertThat(adapter.existe("/media/inmuebles/7/no-existe.png")).isFalse();
+        assertThat(adapter.existe("/media/inmuebles/8/carga-1.png")).isFalse();
+        // Rutas ajenas al directorio de medios nunca cuentan como existentes.
+        assertThat(adapter.existe("https://ejemplo.com/foto.png")).isFalse();
+        assertThat(adapter.existe("/otra/cosa.png")).isFalse();
+        // Traversal: normalizada se sale del directorio → null → false.
+        assertThat(adapter.existe("/media/../secreto.txt")).isFalse();
+    }
+
+    @Test
+    void eliminar_borraSoloElFicheroIndicado() throws IOException {
+        AlmacenamientoMediaAdapter adapter =
+                new AlmacenamientoMediaAdapter(new MediaProperties(directorio.toString(), 512));
+        adapter.guardar(7L, "carga-1.png", new ByteArrayInputStream(new byte[]{1}));
+        adapter.guardar(7L, "carga-2.png", new ByteArrayInputStream(new byte[]{2}));
+
+        adapter.eliminar("/media/inmuebles/7/carga-1.png");
+
+        assertThat(adapter.existe("/media/inmuebles/7/carga-1.png")).isFalse();
+        assertThat(adapter.existe("/media/inmuebles/7/carga-2.png")).isTrue();
+        // Rutas fuera del directorio: no hace nada (best-effort, sin error).
+        adapter.eliminar("https://ejemplo.com/foto.png");
+        adapter.eliminar(null);
+    }
 }

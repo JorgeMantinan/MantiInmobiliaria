@@ -15,6 +15,7 @@ import es.manti.inmuebles.domain.TipoMedia;
 import es.manti.inmuebles.domain.TopeMediaAlcanzadoException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -75,6 +76,12 @@ public class GestionMediaService {
         if (ruta == null || !ruta.startsWith(PREFIJO_RUTA_MEDIA)) {
             throw new ParametroInvalidoException("ruta", "debe empezar por " + PREFIJO_RUTA_MEDIA);
         }
+        // No se puede dar de alta una fila que apunta a un fichero que no está
+        // en el directorio de medios (review PR #125).
+        if (!almacenamiento.existe(ruta)) {
+            throw new ParametroInvalidoException("ruta",
+                    "el archivo no existe en el directorio de medios");
+        }
         comprobarTope(inmuebleId);
         InmuebleMedia creada = media.guardar(InmuebleMedia.nuevo(
                 inmuebleId, tipo, ruta, orden != null ? orden : siguienteOrden(inmuebleId), titulo));
@@ -90,7 +97,7 @@ public class GestionMediaService {
         existente.actualizar(orden, titulo);
         InmuebleMedia guardada = media.guardar(existente);
         log.info("Media {} del inmueble {} actualizada (orden {}, titulo {})",
-                mediaId, inmuebleId, guardada.getOrden(), guardada.getTitulo());
+                mediaId, inmuebleId, guardada.getOrden(), tituloSeguro(guardada.getTitulo()));
         return guardada;
     }
 
@@ -132,9 +139,19 @@ public class GestionMediaService {
             // servir el payload: mismo destino que un error de disco.
             throw new AlmacenamientoMediaException(e);
         }
-        InmuebleMedia creada = media.guardar(InmuebleMedia.nuevo(inmuebleId,
-                TipoMedia.desdeExtension(extension), ruta,
-                orden != null ? orden : siguienteOrden(inmuebleId), titulo));
+        InmuebleMedia creada;
+        try {
+            // La entidad es IDENTITY: el INSERT se ejecuta DENTRO de save(), así
+            // que una colisión de la UNIQUE (inmueble_id, orden) llega aquí y se
+            // puede retirar el archivo recién escrito antes de re-lanzarla
+            // (review PR #125) — no queda ningún huérfano en el directorio.
+            creada = media.guardar(InmuebleMedia.nuevo(inmuebleId,
+                    TipoMedia.desdeExtension(extension), ruta,
+                    orden != null ? orden : siguienteOrden(inmuebleId), titulo));
+        } catch (DataIntegrityViolationException e) {
+            almacenamiento.eliminar(ruta);
+            throw e;
+        }
         log.info("Archivo {} subido para el inmueble {} ({} bytes, orden {})",
                 nombre, inmuebleId, archivo.getSize(), creada.getOrden());
         return creada;
@@ -148,6 +165,15 @@ public class GestionMediaService {
     static String nombreGenerado(String extension) {
         return String.format(Locale.ROOT, "carga-%d-%d.%s",
                 System.currentTimeMillis(), ThreadLocalRandom.current().nextInt(1000, 100_000), extension);
+    }
+
+    /**
+     * Título tal cual llega del cliente pero LIMPIO para el log: sin CR/LF ni
+     * tabuladores, que podrían fabricar líneas falsas en la salida del
+     * servidor (review PR #125). El valor persistido no se toca.
+     */
+    static String tituloSeguro(String titulo) {
+        return titulo == null ? null : titulo.replaceAll("[\\r\\n\\t]", " ");
     }
 
     /** Extensión en minúsculas sin punto; "" si el nombre no la trae. */

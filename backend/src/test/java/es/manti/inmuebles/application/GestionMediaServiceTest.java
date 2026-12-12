@@ -21,6 +21,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayInputStream;
@@ -98,6 +99,7 @@ class GestionMediaServiceTest {
     @Test
     void crear_sinOrden_usaElSiguienteDeLaMaxima() {
         inmuebleVigente();
+        archivoEnDisco();
         when(media.maximoOrden(INMUEBLE_ID)).thenReturn((short) 5);
         when(media.guardar(any(InmuebleMedia.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -112,6 +114,7 @@ class GestionMediaServiceTest {
     @Test
     void crear_galeriaVacia_elPrimerOrdenEsUno() {
         inmuebleVigente();
+        archivoEnDisco();
         when(media.maximoOrden(INMUEBLE_ID)).thenReturn((short) 0);
         when(media.guardar(any(InmuebleMedia.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -121,6 +124,19 @@ class GestionMediaServiceTest {
         assertThat(creada.getOrden()).isEqualTo((short) 1);
     }
 
+    /** El alta por ruta exige que el fichero YA esté en el directorio de medios. */
+    @Test
+    void crear_conRutaSinArchivoEnDisco_lanzaParametroInvalidoSinGuardar() {
+        inmuebleVigente();
+        when(almacenamiento.existe("/media/inmuebles/1/01.webp")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.crear(INMUEBLE_ID, TipoMedia.FOTO,
+                "/media/inmuebles/1/01.webp", null, null))
+                .isInstanceOfSatisfying(ParametroInvalidoException.class,
+                        e -> assertThat(e.parametro()).isEqualTo("ruta"));
+        verify(media, never()).guardar(any());
+    }
+
     // ------------------------------------------------------------------
     // Techo de filas por galería (review PR #125)
     // ------------------------------------------------------------------
@@ -128,6 +144,7 @@ class GestionMediaServiceTest {
     @Test
     void crear_conLaGaleriaEnElTope_lanzaTopeAlcanzadoSinGuardar() {
         inmuebleVigente();
+        archivoEnDisco();
         when(media.contarPorInmueble(List.of(INMUEBLE_ID)))
                 .thenReturn(Map.of(INMUEBLE_ID, GestionMediaService.MAX_POR_INMUEBLE));
 
@@ -142,6 +159,7 @@ class GestionMediaServiceTest {
     @Test
     void crear_unPorDebajoDelTope_sePermite() {
         inmuebleVigente();
+        archivoEnDisco();
         when(media.contarPorInmueble(List.of(INMUEBLE_ID)))
                 .thenReturn(Map.of(INMUEBLE_ID, GestionMediaService.MAX_POR_INMUEBLE - 1));
         when(media.maximoOrden(INMUEBLE_ID)).thenReturn((short) 99);
@@ -166,6 +184,39 @@ class GestionMediaServiceTest {
         assertThatThrownBy(() -> service.subir(INMUEBLE_ID, archivo, null, null))
                 .isInstanceOf(TopeMediaAlcanzadoException.class);
         verify(almacenamiento, never()).guardar(anyLong(), anyString(), any());
+    }
+
+    /**
+     * Si el INSERT posterior a escribir el archivo choca con la UNIQUE
+     * {@code (inmueble_id, orden)}, el fichero recién creado se retira del
+     * directorio y la excepción se re-lanza (409 del advice): no queda ningún
+     * huérfano en disco (review PR #125).
+     */
+    @Test
+    void subir_conOrdenDuplicado_borraElArchivoYRelanzaElConflicto() throws IOException {
+        inmuebleVigente();
+        MultipartFile archivo = mock(MultipartFile.class);
+        when(archivo.isEmpty()).thenReturn(false);
+        when(archivo.getSize()).thenReturn(100L);
+        when(archivo.getOriginalFilename()).thenReturn("foto.png");
+        when(archivo.getInputStream()).thenReturn(new ByteArrayInputStream(new byte[]{1, 2, 3}));
+        when(almacenamiento.guardar(eq(INMUEBLE_ID), anyString(), any()))
+                .thenReturn("/media/inmuebles/1/carga.png");
+        when(media.guardar(any(InmuebleMedia.class)))
+                .thenThrow(new DataIntegrityViolationException("uq_inmueble_media_orden"));
+
+        assertThatThrownBy(() -> service.subir(INMUEBLE_ID, archivo, null, (short) 1))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        verify(almacenamiento).eliminar("/media/inmuebles/1/carga.png");
+    }
+
+    /** El título lo aporta el cliente: para el LOG se neutralizan CR/LF/tab. */
+    @Test
+    void tituloSeguro_quitaLosSaltosDeLinea() {
+        assertThat(GestionMediaService.tituloSeguro("Fachada\r\nX-Log: inyectado\tfin"))
+                .doesNotContain("\r", "\n", "\t");
+        assertThat(GestionMediaService.tituloSeguro(null)).isNull();
     }
 
     // ------------------------------------------------------------------
@@ -318,5 +369,10 @@ class GestionMediaServiceTest {
                 "Calle 1", "28001", "Madrid", "Madrid", 40.4, -3.7,
                 "https://picsum.photos/seed/it/800/600", false));
         when(inmuebles.porIdIncluyendoEliminados(INMUEBLE_ID)).thenReturn(Optional.of(inmueble));
+    }
+
+    /** El alta por ruta sólo acepta ficheros que YA están en el directorio. */
+    private void archivoEnDisco() {
+        when(almacenamiento.existe(anyString())).thenReturn(true);
     }
 }
