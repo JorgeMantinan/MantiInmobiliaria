@@ -23,6 +23,7 @@ import {
   leerDatosFormulario,
   valoresDesdeDetalle,
 } from './campos-inmueble';
+import { GaleriaAdmin } from './galeria-admin';
 
 type FormularioInmuebleProps = Readonly<{
   /** Inmueble a editar; `null` ⇒ alta (POST). */
@@ -113,6 +114,19 @@ export function FormularioInmueble({ inicial }: FormularioInmuebleProps) {
         <h2 className={CLASE_TITULO_SECCION}>Ubicación</h2>
         <CamposUbicacion errores={errores} valores={valores} />
       </fieldset>
+
+      {/*
+        La galería sólo existe en edición (alta ⇒ el inmueble aún no tiene id):
+        su lista inicial sale del `media` del detalle y se recarga tras cada
+        mutación.
+      */}
+      {inicial !== null ? (
+        <fieldset className={CLASE_SECCION}>
+          <legend className="sr-only">Galería</legend>
+          <h2 className={CLASE_TITULO_SECCION}>Galería de fotos y vídeo</h2>
+          <GaleriaAdmin inmueble={inicial} />
+        </fieldset>
+      ) : null}
 
       {inicial !== null && inicial.codigoIne !== null ? (
         <p className="text-sm text-texto-suave">

@@ -3,6 +3,7 @@ package es.manti.inmuebles.application;
 import es.manti.inmuebles.domain.Inmueble;
 import es.manti.inmuebles.domain.InmuebleCursor;
 import es.manti.inmuebles.domain.InmuebleFiltros;
+import es.manti.inmuebles.domain.InmuebleMediaRepository;
 import es.manti.inmuebles.domain.InmuebleNoEncontradoException;
 import es.manti.inmuebles.domain.InmuebleOrden;
 import es.manti.inmuebles.domain.InmuebleRepository;
@@ -15,12 +16,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Casos de uso de LECTURA pública de inmuebles: listado con filtros y
- * paginación por cursor (keyset) y detalle. Sin N+1: el listado va sobre
- * proyecciones ligeras ({@link InmuebleResumen}) y no toca colecciones ni
- * usuarios.
+ * paginación por cursor (keyset) y detalle con su galería. Sin N+1: el listado
+ * va sobre proyecciones ligeras ({@link InmuebleResumen}) y el totalFotos de
+ * cada página sale de UNA query agrupada sobre {@code inmueble_media}.
  */
 @Slf4j
 @Service
@@ -30,6 +32,7 @@ public class BusquedaInmuebleService {
     static final int LIMITE_MAXIMO = 50;
 
     private final InmuebleRepository repository;
+    private final InmuebleMediaRepository media;
     private final ConteoInmueblesCache conteoCache;
 
     /**
@@ -67,15 +70,24 @@ public class BusquedaInmuebleService {
         // Caffeine (issue #27): misma clave de filtros = COUNT una sola vez
         // hasta TTL o escritura de inmueble; el contrato no cambia.
         Long totalElements = cursor == null ? conteoCache.contar(filtros) : null;
+        // Galería de la página en UNA query agrupada (sin N+1): sólo se piden
+        // los ids que acaban de llegar y los que no tienen filas no aparecen
+        // en el mapa (el mapper les pinta totalFotos = 0).
+        List<Long> ids = contenido.stream().map(InmuebleResumen::id).toList();
+        Map<Long, Integer> fotos = ids.isEmpty() ? Map.of() : media.contarPorInmueble(ids);
         log.debug("Listado de inmuebles: {} filas, orden {}, hayMas={}",
                 contenido.size(), orden, hayMasPaginas);
-        return new ListadoInmuebles(contenido, cursorSiguiente, totalElements);
+        return new ListadoInmuebles(contenido, cursorSiguiente, totalElements, fotos);
     }
 
-    /** Detalle completo; 404 si no existe o si está eliminado. */
+    /**
+     * Detalle completo con su galería (dos queries: anuncio + media ordenado
+     * por {@code orden}); 404 si no existe o si está eliminado.
+     */
     @Transactional(readOnly = true)
-    public Inmueble detalle(Long id) {
-        return repository.porId(id).orElseThrow(() -> new InmuebleNoEncontradoException(id));
+    public DetalleInmueble detalle(Long id) {
+        Inmueble inmueble = repository.porId(id).orElseThrow(() -> new InmuebleNoEncontradoException(id));
+        return new DetalleInmueble(inmueble, media.listarPorInmueble(id));
     }
 
     /**

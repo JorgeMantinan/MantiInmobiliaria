@@ -1,12 +1,18 @@
 package es.manti.inmuebles.application;
 
 import es.manti.inmuebles.domain.EstadoInmueble;
+import es.manti.inmuebles.domain.Inmueble;
 import es.manti.inmuebles.domain.InmuebleCursor;
+import es.manti.inmuebles.domain.InmuebleDatos;
+import es.manti.inmuebles.domain.InmuebleMedia;
+import es.manti.inmuebles.domain.InmuebleMediaRepository;
+import es.manti.inmuebles.domain.InmuebleNoEncontradoException;
 import es.manti.inmuebles.domain.InmuebleOrden;
 import es.manti.inmuebles.domain.InmuebleRepository;
 import es.manti.inmuebles.domain.InmuebleResumen;
 import es.manti.inmuebles.domain.ParametroInvalidoException;
 import es.manti.inmuebles.domain.TipoInmueble;
+import es.manti.inmuebles.domain.TipoMedia;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,6 +22,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -36,13 +44,16 @@ class BusquedaInmuebleServiceTest {
     private InmuebleRepository repository;
 
     @Mock
+    private InmuebleMediaRepository media;
+
+    @Mock
     private ConteoInmueblesCache conteoCache;
 
     private BusquedaInmuebleService service;
 
     @BeforeEach
     void setUp() {
-        service = new BusquedaInmuebleService(repository, conteoCache);
+        service = new BusquedaInmuebleService(repository, media, conteoCache);
     }
 
     @Test
@@ -142,6 +153,63 @@ class BusquedaInmuebleServiceTest {
 
         assertThat(resultado.totalElements()).isNull();
         verify(conteoCache, never()).contar(any());
+    }
+
+    // ------------------------------------------------------------------
+    // Galería (issue #18): recuento agrupado por página y detalle con media
+    // ------------------------------------------------------------------
+
+    @Test
+    void listar_pintaTotalFotosDesdeElRecuentoAgrupado() {
+        InmuebleResumen fila = resumen(1L);
+        when(repository.listar(any(), any(), isNull(), anyInt())).thenReturn(List.of(fila));
+        // UNA query agrupada por página: el mapa sólo trae los ids con galería.
+        when(media.contarPorInmueble(List.of(1L))).thenReturn(Map.of(1L, 7));
+
+        ListadoInmuebles resultado = service.listar(comando(null, null, null, null));
+
+        assertThat(resultado.fotos()).containsEntry(1L, 7).doesNotContainKey(2L);
+        verify(media).contarPorInmueble(List.of(1L));
+    }
+
+    @Test
+    void listar_paginaVacia_noPideRecuentoDeGaleria() {
+        when(repository.listar(any(), any(), isNull(), anyInt())).thenReturn(List.of());
+
+        ListadoInmuebles resultado = service.listar(comando(null, null, null, null));
+
+        assertThat(resultado.fotos()).isEmpty();
+        verify(media, never()).contarPorInmueble(any());
+    }
+
+    @Test
+    void detalle_devuelveElAnuncioYSuGaleria() {
+        Inmueble inmueble = Inmueble.nuevo(datos());
+        InmuebleMedia foto = InmuebleMedia.nuevo(inmueble.getId(), TipoMedia.FOTO,
+                "/media/inmuebles/1/01.webp", (short) 1, "Fachada");
+        when(repository.porId(1L)).thenReturn(Optional.of(inmueble));
+        when(media.listarPorInmueble(1L)).thenReturn(List.of(foto));
+
+        DetalleInmueble detalle = service.detalle(1L);
+
+        assertThat(detalle.inmueble()).isSameAs(inmueble);
+        assertThat(detalle.media()).containsExactly(foto);
+    }
+
+    @Test
+    void detalle_inexistente_lanzaNoEncontrado() {
+        when(repository.porId(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.detalle(99L))
+                .isInstanceOf(InmuebleNoEncontradoException.class);
+        verify(media, never()).listarPorInmueble(any());
+    }
+
+    private static InmuebleDatos datos() {
+        return new InmuebleDatos("Piso", "Descripcion", new BigDecimal("200000"), 90,
+                (short) 3, (short) 1, TipoInmueble.PISO, EstadoInmueble.VENTA,
+                "Calle 1", "28001", "Madrid", "Madrid", 40.4, -3.7,
+                "https://picsum.photos/seed/it/800/600", false);
     }
 
     private static InmuebleResumen resumen(long id) {

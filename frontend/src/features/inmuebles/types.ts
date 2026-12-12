@@ -21,6 +21,23 @@ export type TipoInmueble =
 /** Orden por precio admitido por el endpoint (`sort`). */
 export type OrdenPrecio = "precio_asc" | "precio_desc";
 
+/** Tipo de media de un inmueble: fotografía de la galería o vídeo del tour. */
+export type TipoMedia = "FOTO" | "VIDEO";
+
+/**
+ * Elemento de `media` del detalle (`MediaResponse` del backend): 12 `FOTO`
+ * como máximo y opcionalmente algún `VIDEO`, ordenado por `orden` ascendente.
+ */
+export type MediaInmueble = Readonly<{
+  /** Id de la fila: lo usan el PATCH/DELETE admin de la galería. */
+  id: number;
+  tipo: TipoMedia;
+  /** Ruta relativa `/media/inmuebles/…` (o URL https). */
+  ruta: string;
+  orden: number;
+  titulo: string | null;
+}>;
+
 /** `InmuebleSummary`: fila ligera de listado (sin `descripcion` ni `direccion`). */
 export type InmuebleResumen = Readonly<{
   id: number;
@@ -35,6 +52,8 @@ export type InmuebleResumen = Readonly<{
   provincia: string;
   imagenUrl: string | null;
   destacado: boolean;
+  /** Número de fotos de la galería; el badge sólo se pinta si es > 0. */
+  totalFotos: number;
   lat: number;
   lng: number;
   createdAt: string;
@@ -63,6 +82,8 @@ export type InmuebleDetalle = Readonly<{
   destacado: boolean;
   createdAt: string;
   updatedAt: string | null;
+  /** Galería del inmueble, orden ascendente (vacía si aún no tiene fotos). */
+  media: readonly MediaInmueble[];
 }>;
 
 /** `InmueblePage`: página paginada por cursor. */

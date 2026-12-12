@@ -8,7 +8,7 @@ import { obtenerInmueble } from '../api';
 import { direccionCompleta, ETIQUETAS_ESTADO, ETIQUETAS_TIPO, formatoPrecio } from '../formato';
 import { mensajeDeError, MENSAJES } from '../mensajes';
 import type { InmuebleDetalle } from '../types';
-import { FotoInmueble } from './foto-inmueble';
+import { GaleriaInmueble } from './galeria-inmueble';
 import { MapaDetalleWrapper } from './mapa-detalle-wrapper';
 import { SeccionCaracteristicas } from './seccion-caracteristicas';
 import { SeccionErrorFicha } from './seccion-error-ficha';
@@ -108,7 +108,16 @@ export function DetalleInmueble({ id }: Readonly<{ id: number }>) {
       </header>
 
       <div className="mt-6">
-        <FotoInmueble src={inmueble.imagenUrl} alt={altFoto} />
+        {/*
+          `media` viaja con el contrato nuevo del backend; mientras el API aún
+          no lo despliegue se tolera su ausencia y la galería degrada a la
+          portada `imagenUrl` (comportamiento anterior de la ficha).
+        */}
+        <GaleriaInmueble
+          media={inmueble.media ?? []}
+          imagenUrl={inmueble.imagenUrl}
+          alt={altFoto}
+        />
       </div>
 
       <SeccionCaracteristicas
