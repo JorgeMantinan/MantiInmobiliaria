@@ -61,6 +61,7 @@ function resumen(id: number, titulo: string, lat: number, lng: number): Inmueble
     municipio: 'Madrid',
     provincia: 'Madrid',
     imagenUrl: null,
+    totalFotos: 3,
     destacado: false,
     lat,
     lng,

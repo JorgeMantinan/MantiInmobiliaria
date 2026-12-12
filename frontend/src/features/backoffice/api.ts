@@ -15,12 +15,14 @@
  * las firmas.
  */
 import { apiFetch } from '@/lib/api';
-import type { InmuebleDetalle } from '@/features/inmuebles/types';
+import type { InmuebleDetalle, MediaInmueble } from '@/features/inmuebles/types';
 import type {
   EstadoModeracion,
   EstadoProfesional,
   EstadoProfesionalRespuesta,
   InmuebleEnvio,
+  MediaEdicion,
+  MediaEnvio,
   ProfesionalAdmin,
   SolicitudAdmin,
 } from './types';
@@ -69,4 +71,57 @@ export function actualizarInmueble(id: number, datos: InmuebleEnvio): Promise<In
 /** `DELETE /api/v1/admin/inmuebles/{id}` — 204 soft-delete; 401/403/404/409. */
 export function eliminarInmueble(id: number): Promise<void> {
   return apiFetch<void>(`${RUTAS.inmuebles}/${id}`, { method: 'DELETE' });
+}
+
+// ---------------------------------------------------------------------------
+// Galería de fotos y vídeo (issue #19)
+// ---------------------------------------------------------------------------
+
+function rutaMedia(idInmueble: number): string {
+  return `${RUTAS.inmuebles}/${idInmueble}/media`;
+}
+
+/** `POST …/media` — 201 fila creada; la `ruta` debe empezar por `/media/`. */
+export function añadirMedia(idInmueble: number, datos: MediaEnvio): Promise<MediaInmueble> {
+  return apiFetch<MediaInmueble>(rutaMedia(idInmueble), { method: 'POST', body: datos });
+}
+
+/** `PATCH …/media/{mediaId}` — 200 fila actualizada; 400/401/403/404. */
+export function actualizarMedia(
+  idInmueble: number,
+  mediaId: number,
+  datos: MediaEdicion,
+): Promise<MediaInmueble> {
+  return apiFetch<MediaInmueble>(`${rutaMedia(idInmueble)}/${mediaId}`, {
+    method: 'PATCH',
+    body: datos,
+  });
+}
+
+/** `DELETE …/media/{mediaId}` — 204; 401/403/404. */
+export function eliminarMedia(idInmueble: number, mediaId: number): Promise<void> {
+  return apiFetch<void>(`${rutaMedia(idInmueble)}/${mediaId}`, { method: 'DELETE' });
+}
+
+/**
+ * `POST …/media/upload` — multipart con el campo `file` (webp/jpg/png/mp4/webm,
+ * hasta 512 MB) y los opcionales `titulo`/`orden` — devuelve la fila creada.
+ */
+export function subirMedia(
+  idInmueble: number,
+  archivo: File,
+  extras: Readonly<{ titulo?: string; orden?: number }> = {},
+): Promise<MediaInmueble> {
+  const formData = new FormData();
+  formData.append('file', archivo);
+  if (extras.titulo !== undefined && extras.titulo !== '') {
+    formData.append('titulo', extras.titulo);
+  }
+  if (extras.orden !== undefined) {
+    formData.append('orden', String(extras.orden));
+  }
+  return apiFetch<MediaInmueble>(`${rutaMedia(idInmueble)}/upload`, {
+    method: 'POST',
+    formData,
+  });
 }

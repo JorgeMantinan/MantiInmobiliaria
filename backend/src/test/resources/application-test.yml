@@ -107,3 +107,7 @@ manti:
       api-key: ${BREVO_API_KEY:}
       from-email: no-reply@manti.test
       from-name: MantiInmobiliaria
+  media:
+    # Los tests de upload escriben SIEMPRE en target/ (gitignored): nunca en
+    # frontend/public/media, que es el directorio real del portal (issue #18).
+    directorio: target/media-test
