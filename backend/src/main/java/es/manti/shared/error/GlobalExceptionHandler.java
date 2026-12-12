@@ -19,6 +19,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.List;
@@ -104,6 +107,37 @@ public class GlobalExceptionHandler {
         return Problems.conErrores(HttpStatus.BAD_REQUEST, "parametro-faltante",
                 "Parámetro obligatorio ausente", "Falta un parámetro obligatorio", request,
                 List.of(Problems.error(e.getParameterName(), "parámetro obligatorio ausente")));
+    }
+
+    /**
+     * Multipart SIN la parte obligatoria (p. ej. {@code file} en el upload de la
+     * galería). Antes caía en el catch-all como 500; ahora es un 400 con
+     * {@code errors[].field} apuntando a la parte que falta, con el mismo
+     * contrato que el resto de parámetros inválidos (review PR #125).
+     */
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ProblemDetail parteFaltante(MissingServletRequestPartException e, HttpServletRequest request) {
+        String parte = e.getRequestPartName();
+        return Problems.conErrores(HttpStatus.BAD_REQUEST, "parametro-invalido",
+                "Parámetro inválido", "Falta la parte obligatoria '" + parte + "'", request,
+                List.of(Problems.error(parte, "parte obligatoria ausente")));
+    }
+
+    /**
+     * El contenedor rechazó el multipart (archivo por encima de
+     * {@code spring.servlet.multipart.max-file-size}, request demasiado grande
+     * o parseo imposible): 413 con el MISMO type que el rechazo del filtro de
+     * cuerpo. Sólo la ruta de upload admite multipart
+     * ({@code BodySizeLimitFilter}), así que en la práctica es siempre un
+     * archivo por encima del techo de 512 MB (review PR #125).
+     */
+    @ExceptionHandler({MaxUploadSizeExceededException.class, MultipartException.class})
+    public ProblemDetail cuerpoMultipartDemasiadoGrande(MultipartException e, HttpServletRequest request) {
+        log.debug("Multipart rechazado en {} {}: {}", request.getMethod(), request.getRequestURI(),
+                e.getMessage());
+        return Problems.crear(HttpStatus.CONTENT_TOO_LARGE, "payload-too-large",
+                "Cuerpo demasiado grande",
+                "El archivo supera el máximo permitido en la subida (512 MB)", request);
     }
 
     // ------------------------------------------------------------------

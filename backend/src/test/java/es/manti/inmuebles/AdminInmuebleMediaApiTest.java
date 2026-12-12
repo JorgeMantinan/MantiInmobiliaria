@@ -367,6 +367,20 @@ class AdminInmuebleMediaApiTest {
                 .andExpect(jsonPath("$.errors[0].field").value("file"));
     }
 
+    /** Multipart SIN la parte `file`: 400 con errors[].field=file (antes caía en el 500). */
+    @Test
+    void subir_sinParteFile_devuelve400ConErrors() throws Exception {
+        long id = crearInmuebleComoAdmin();
+
+        mockMvc.perform(multipart(rutaMedia(id) + "/upload")
+                        .param("titulo", "Fachada")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin()))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Parámetro inválido"))
+                .andExpect(jsonPath("$.errors[0].field").value("file"));
+    }
+
     @Test
     void subir_enInmuebleInexistente_devuelve404() throws Exception {
         MockMultipartFile archivo = new MockMultipartFile(
