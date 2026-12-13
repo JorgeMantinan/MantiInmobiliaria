@@ -22,7 +22,10 @@ COPY pom.xml mvnw ./
 COPY .mvn .mvn
 RUN chmod +x mvnw && ./mvnw -B -ntp -q dependency:go-offline
 COPY src ./src
-RUN ./mvnw -B -ntp -q package -DskipTests
+# -Pprod (issues #23 y #12): el jar de despliegue queda sin db/dev/** (seeds)
+# y sin spring-boot-devtools; el build por defecto (CI, dev local) sí los
+# empaqueta porque el job e2e arranca ese jar con el perfil Spring dev.
+RUN ./mvnw -B -ntp -q -Pprod package -DskipTests
 
 FROM eclipse-temurin:25-jre-alpine AS runtime
 RUN addgroup -S app && adduser -S app -G app \
