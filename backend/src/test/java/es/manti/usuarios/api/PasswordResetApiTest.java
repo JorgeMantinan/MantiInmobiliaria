@@ -1,11 +1,17 @@
 package es.manti.usuarios.api;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import es.manti.shared.notificaciones.EmailNotificadorPort;
 import es.manti.shared.notificaciones.NotificacionException;
+import es.manti.usuarios.application.PasswordResetService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -178,6 +184,38 @@ class PasswordResetApiTest {
                 .as("cuerpo idéntico: no revela si la cuenta existe")
                 .isEqualTo(sinCuenta.getResponse().getContentAsString());
         assertThat(conCuenta.getResponse().getContentAsString()).isEmpty();
+    }
+
+    /**
+     * Issue #45 — el debug del "cuenta inexistente" no debe dejar el email
+     * completo en el log (sólo la máscara {@code n***@dominio}).
+     */
+    @Test
+    void forgot_conEmailInexistente_elLogNoContieneElEmailCompleto() throws Exception {
+        String email = "no-existe-" + UUID.randomUUID() + "@example.com";
+        Logger logger = (Logger) LoggerFactory.getLogger(PasswordResetService.class);
+        Level nivelAnterior = logger.getLevel();
+        ListAppender<ILoggingEvent> registro = new ListAppender<>();
+        registro.start();
+        logger.setLevel(Level.DEBUG);
+        logger.addAppender(registro);
+        try {
+            mockMvc.perform(post(FORGOT)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"email":"%s"}
+                                    """.formatted(email)))
+                    .andExpect(status().isAccepted());
+
+            assertThat(registro.list)
+                    .extracting(ILoggingEvent::getFormattedMessage)
+                    .isNotEmpty()
+                    .anySatisfy(mensaje -> assertThat(mensaje).contains("cuenta inexistente"))
+                    .allSatisfy(mensaje -> assertThat(mensaje).doesNotContain(email));
+        } finally {
+            logger.detachAppender(registro);
+            logger.setLevel(nivelAnterior);
+        }
     }
 
     /** El proveedor de email caído no cambia la respuesta: sigue siendo 202. */

@@ -14,7 +14,10 @@ public interface ProfesionalRepository {
 
     Optional<Profesional> porId(Long id);
 
-    /** @return true si ya existe un profesional con ese email (409 en el registro). */
+    /**
+     * @return true si ya existe un profesional con ese email: el alta se
+     *         omite y el registro responde 202 (sin enumeración de emails)
+     */
     boolean existeEmail(String email);
 
     /**

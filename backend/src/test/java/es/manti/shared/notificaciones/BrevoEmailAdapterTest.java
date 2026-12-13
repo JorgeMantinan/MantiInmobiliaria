@@ -1,7 +1,12 @@
 package es.manti.shared.notificaciones;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -129,5 +134,34 @@ class BrevoEmailAdapterTest {
                 });
 
         servidor.verify();
+    }
+
+    /**
+     * Issue #45 — el destino es PII: el log de éxito sólo puede llevar la
+     * máscara {@code c***@example.com}, nunca la dirección completa.
+     */
+    @Test
+    void enviar_ok_registraElDestinoEnmascaradoEnElLog() {
+        servidor.expect(requestTo(BrevoEmailAdapter.URL_ENVIO)).andRespond(withSuccess());
+
+        Logger logger = (Logger) LoggerFactory.getLogger(BrevoEmailAdapter.class);
+        Level nivelAnterior = logger.getLevel();
+        ListAppender<ILoggingEvent> registro = new ListAppender<>();
+        registro.start();
+        logger.setLevel(Level.DEBUG);
+        logger.addAppender(registro);
+        try {
+            adapter.enviar(DESTINO, ASUNTO, HTML);
+            servidor.verify();
+
+            assertThat(registro.list)
+                    .extracting(ILoggingEvent::getFormattedMessage)
+                    .isNotEmpty()
+                    .anySatisfy(mensaje -> assertThat(mensaje).contains("c***@example.com"))
+                    .allSatisfy(mensaje -> assertThat(mensaje).doesNotContain(DESTINO));
+        } finally {
+            logger.detachAppender(registro);
+            logger.setLevel(nivelAnterior);
+        }
     }
 }

@@ -2538,7 +2538,7 @@ Registra un profesional (queda PENDIENTE)
 
 ===== Description
 
-Alta anónima de una empresa o autónomo que quiere recibir solicitudes. Siempre nace con estado `PENDIENTE`: sólo un administrador puede moverla a `ACTIVO` o `RECHAZADO`. Rate limit: 5 peticiones/hora por IP.
+Alta anónima de una empresa o autónomo que quiere recibir solicitudes. Siempre nace con estado `PENDIENTE`: sólo un administrador puede moverla a `ACTIVO` o `RECHAZADO`. La respuesta es SIEMPRE 202 con el mismo cuerpo, también si el email ya estaba registrado (sin enumeración de emails). Rate limit: 5 peticiones/hora por IP.
 
 
 // markup not found, no include::{specDir}api/v1/profesionales/registro/POST/spec.adoc[opts=optional]
@@ -2568,7 +2568,7 @@ Alta anónima de una empresa o autónomo que quiere recibir solicitudes. Siempre
 
 ===== Return Type
 
-<<ProfesionalEstadoResponse>>
+<<ProfesionalRegistroResponse>>
 
 
 ===== Content Type
@@ -2583,18 +2583,13 @@ Alta anónima de una empresa o autónomo que quiere recibir solicitudes. Siempre
 | Code | Message | Datatype
 
 
-| 201
-| Profesional registrado en estado PENDIENTE
-|  <<ProfesionalEstadoResponse>>
+| 202
+| Registro recibido (respuesta idéntica si el email ya estaba registrado como profesional)
+|  <<ProfesionalRegistroResponse>>
 
 
 | 400
 | Validación fallida o gremios inexistentes (ProblemDetail con errors[])
-|  <<ProblemDetail>>
-
-
-| 409
-| El email ya está registrado como profesional
 |  <<ProblemDetail>>
 
 
@@ -4941,6 +4936,28 @@ Error individual
 | X
 | 
 |   List   of <<string>>
+| 
+|     
+
+|===
+
+
+
+[#ProfesionalRegistroResponse]
+=== _ProfesionalRegistroResponse_ 
+
+
+
+
+[.fields-ProfesionalRegistroResponse]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| mensaje
+| 
+| 
+|   String  
 | 
 |     
 

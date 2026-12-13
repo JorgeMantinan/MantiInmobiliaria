@@ -1,5 +1,6 @@
 package es.manti.usuarios.application;
 
+import es.manti.shared.notificaciones.Emails;
 import es.manti.usuarios.domain.PasswordComprometidoException;
 import es.manti.usuarios.domain.PasswordComprometidoPort;
 import es.manti.usuarios.domain.PasswordResetInvalidoException;
@@ -111,8 +112,9 @@ public class PasswordResetService {
         String normalizado = normalizar(email);
         Usuario usuario = usuarios.findByEmail(normalizado).orElse(null);
         if (usuario == null || usuario.getPasswordHash() == null || !usuario.isActivo()) {
+            // El email es PII (issue #45): nunca se loguea completo.
             log.debug("Restablecimiento solicitado sin envío (cuenta inexistente, sin password "
-                    + "o inactiva): {}", normalizado);
+                    + "o inactiva): {}", Emails.mascarar(normalizado));
             return;
         }
         if (tokens.existeVigentePara(usuario.getId(), Instant.now())) {
@@ -150,7 +152,8 @@ public class PasswordResetService {
             // lectura inicial y la relectura en transacción. Sin 404 — sería
             // un oráculo de status que revela la carrera—; se aborta sin
             // enviar y el 202 del endpoint sigue siendo el mismo.
-            log.debug("Restablecimiento abortado en carrera: la cuenta {} ya no existe", normalizado);
+            log.debug("Restablecimiento abortado en carrera: la cuenta {} ya no existe",
+                    Emails.mascarar(normalizado));
             return;
         }
         if (properties.sync()) {
