@@ -13,6 +13,15 @@ const cabecerasSeguridad = [
 ];
 
 const nextConfig: NextConfig = {
+  /**
+   * Desactiva el streaming de metadata (issue #34): `generateMetadata` se
+   * resuelve ANTES de abrir la respuesta, así que su `notFound()` fija un
+   * 404 real. Con metadata en streaming Next envía un 200 primero y el 404
+   * queda como soft-200 con `noindex`. Coste: el TTFB espera a la metadata
+   * (en la ficha eso incluye el fetch al backend, que la página necesita
+   * igualmente).
+   */
+  htmlLimitedBots: /.*/,
   async headers() {
     return [
       {
