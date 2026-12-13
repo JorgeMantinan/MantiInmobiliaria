@@ -85,6 +85,11 @@
 			<artifactId>flyway-database-postgresql</artifactId>
 		</dependency>
 
+		<!-- issue #12 - recarga en caliente en DESARROLLO local
+		     (spring-boot:run). Sigue siendo optional+runtime para que el
+		     classpath de arranque local la incluya; el fat jar NO la contiene
+		     (excludeDevtools=true en spring-boot-maven-plugin, más abajo).
+		     Verificación: jar tf target/*.jar | findstr devtools -> vacío. -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-devtools</artifactId>
@@ -174,6 +179,21 @@
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
+				<configuration>
+					<!-- issues #12 y #23 - qué queda FUERA del artefacto
+					     empaquetado (fat jar de producción):
+					     * excludeDevtools=true (issue #12): el plugin ya lo trae
+					       por defecto (property spring-boot.repackage.excludeDevtools);
+					       se fija EXPLÍCITO para no depender de un default y dejar
+					       el porqué escrito en el pom. DevTools sigue en el
+					       classpath local (optional+runtime, arriba): spring-boot:run
+					       conserva la recarga en caliente.
+					     * db/dev/** no viaja cuando se empaqueta con el perfil Maven
+					       prod (-Pprod, issue #23, ver <profiles>); el perfil por
+					       defecto sigue empaquetando los seeds porque el job e2e de
+					       CI arranca ese jar con SPRING_PROFILES_ACTIVE=dev. -->
+					<excludeDevtools>true</excludeDevtools>
+				</configuration>
 			</plugin>
 			<!-- Coverage (issue #13): prepare-agent instrumenta la ejecucion de tests, el goal
 			     report genera el informe HTML/CSV en la fase verify y el goal check actua de
@@ -303,6 +323,40 @@
 	     (test/package) no lo toca. RegeneraciÃ³n completa en el README,
 	     secciÃ³n "DocumentaciÃ³n de la API". -->
 	<profiles>
+		<!-- ==========================================================================
+		     Perfil Maven PROD (issues #23 y #12): artefacto de despliegue limpio.
+		     - Excluye db/dev/** (seeds R01/R__, V900-V902) de los resources, así
+		       que NO entran ni en target/classes ni en el fat jar.
+		     - QUÉ LO ACTIVA: el build de la imagen de producción
+		       (backend/Dockerfile y backend/Dockerfile.vercel, que es lo que
+		       Vercel despliega) pasa -Pprod; en local sólo si se pide a mano:
+		       ./mvnw -Pprod clean package.
+		     - POR QUÉ NO POR DEFECTO: el job e2e de CI empaqueta el jar SIN este
+		       perfil y lo arranca con SPRING_PROFILES_ACTIVE=dev contra los seeds
+		       (35 inmuebles del smoke); idéntico al arranque dev local
+		       (./mvnw spring-boot:run "-Dspring-boot.run.profiles=dev"), que ni
+		       usa el jar: corre sobre target/classes.
+		     - OJO: como maven-resources-plugin no borra salidas obsoletas, tras
+		       un -Pprod hay que rehacer resources sin el perfil (o clean) antes
+		       de volver a arrancar en dev: ./mvnw -q clean process-resources.
+		     Verificación del artefacto:
+		       ./mvnw -Pprod -q clean package -DskipTests
+		       jar tf target/manti-backend-*.jar | findstr /i "db/dev devtools"
+		       -> sin resultados.
+		     ========================================================================== -->
+		<profile>
+			<id>prod</id>
+			<build>
+				<resources>
+					<resource>
+						<directory>src/main/resources</directory>
+						<excludes>
+							<exclude>db/dev/**</exclude>
+						</excludes>
+					</resource>
+				</resources>
+			</build>
+		</profile>
 		<profile>
 			<id>docs</id>
 			<build>
