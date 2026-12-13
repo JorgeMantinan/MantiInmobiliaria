@@ -25,9 +25,10 @@ export const REVALIDATE_SEGUNDOS = 3600;
 /**
  * Tope de espera de una petición SSR: si la API no contesta, la página
  * degrada (ficha con reintento en el cliente, listado con datos vacíos) en
- * lugar de bloquear el render hasta el timeout del servidor.
+ * lugar de bloquear el render. Bajo a propósito: el usuario exige primer
+ * pintado instantáneo y este tope es lo peor que puede tardar el shell.
  */
-const TIMEOUT_MS = 8000;
+const TIMEOUT_MS = 3000;
 
 const BASE = (
   process.env.API_URL_SERVER ??

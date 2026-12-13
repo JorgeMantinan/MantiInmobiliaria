@@ -90,23 +90,39 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 
 export default async function InmueblesPage({ searchParams }: Props) {
   const filtros = filtrosDeUrl(await searchParams);
-  const datosIniciales = await primeraPagina(filtros);
   const nonce = (await headers()).get('x-nonce') ?? undefined;
+
+  // El `await` de la API vive DENTRO del hijo: el shell (esqueleto) flushea
+  // al instante y el primer pintado no espera a la API.
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
+          <ListadoCargando />
+        </div>
+      }
+    >
+      <ResultadosListado filtros={filtros} nonce={nonce} />
+    </Suspense>
+  );
+}
+
+/** Primera página + JSON-LD por debajo del shell; si la API falla, sin datos. */
+export async function ResultadosListado({
+  filtros,
+  nonce,
+}: Readonly<{ filtros: FiltrosInmuebles; nonce?: string }>) {
+  const datosIniciales = await primeraPagina(filtros);
 
   return (
     <>
       {datosIniciales !== undefined ? (
-        <JsonLd datos={construirItemList(datosIniciales.inmuebles, urlListadoDe(filtros))} nonce={nonce} />
+        <JsonLd
+          datos={construirItemList(datosIniciales.inmuebles, urlListadoDe(filtros))}
+          nonce={nonce}
+        />
       ) : null}
-      <Suspense
-        fallback={
-          <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
-            <ListadoCargando />
-          </div>
-        }
-      >
-        <ListadoInmuebles datosIniciales={datosIniciales} />
-      </Suspense>
+      <ListadoInmuebles datosIniciales={datosIniciales} />
     </>
   );
 }

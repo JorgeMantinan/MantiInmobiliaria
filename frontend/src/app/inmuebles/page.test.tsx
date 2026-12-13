@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
+import { Suspense } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import InmueblesPage, { generateMetadata } from '@/app/inmuebles/page';
+import InmueblesPage, { generateMetadata, ResultadosListado } from '@/app/inmuebles/page';
 import { listarInmueblesServer } from '@/features/inmuebles/api-server';
-import type { InmuebleResumen, PaginaInmuebles } from '@/features/inmuebles/types';
+import type { FiltrosInmuebles, InmuebleResumen, PaginaInmuebles } from '@/features/inmuebles/types';
 import { ApiError } from '@/lib/api';
 import { urlAbsoluta } from '@/lib/seo';
 
@@ -107,14 +108,33 @@ describe('generateMetadata del listado', () => {
   });
 });
 
-describe('HTML del listado', () => {
-  it('embebeItemListParseableYLasTarjetasYaRenderizadasEnElServidor', async () => {
+describe('InmueblesPage (shell)', () => {
+  it('envuelveLosResultadosEnSuspenseParaFlushearElShellAlInstante', async () => {
+    // El `await` de la API vive en el hijo: el esqueleto sale en el primer
+    // byte y no se espera a la API para pintar nada.
+    const arbol = await InmueblesPage(searchParams({ municipio: 'Madrid' }));
+
+    expect(arbol.type).toBe(Suspense);
+    const hijo = arbol.props.children as ReactElement<{
+      filtros: FiltrosInmuebles;
+      nonce?: string;
+    }>;
+    expect(hijo.type).toBe(ResultadosListado);
+    expect(hijo.props.filtros).toEqual({ municipio: 'Madrid' });
+    expect(hijo.props.nonce).toBe('nonce-prueba');
+  });
+});
+
+describe('ResultadosListado (HTML)', () => {
+  it('embebeItemListParseableConNonceYLasTarjetasYaRenderizadasEnElServidor', async () => {
     url.actual = 'municipio=Madrid';
     vi.mocked(listarInmueblesServer).mockResolvedValue(
       pagina([resumen(1, 'Piso en Chamberí'), resumen(2, 'Casa en Colmenar')]),
     );
 
-    const html = renderToStaticMarkup(await InmueblesPage(searchParams({ municipio: 'Madrid' })));
+    const html = renderToStaticMarkup(
+      await ResultadosListado({ filtros: { municipio: 'Madrid' }, nonce: 'nonce-prueba' }),
+    );
 
     expect(listarInmueblesServer).toHaveBeenCalledWith({ municipio: 'Madrid' });
     const grafo = jsonLdDe(html);
@@ -123,6 +143,8 @@ describe('HTML del listado', () => {
     const elementos = grafo.itemListElement as Record<string, unknown>[];
     expect(elementos[0].url).toContain('/inmuebles/1');
     expect(elementos[1].url).toContain('/inmuebles/2');
+    // Sin el nonce de la CSP, el navegador (y los rastreadores) bloquean el script.
+    expect(html).toContain('nonce="nonce-prueba"');
     // SSR de la primera página: el recuento y las tarjetas van en el HTML.
     expect(html).toContain('Mostrando 2 de 2 inmuebles');
     expect(html).toContain('Piso en Chamberí');
@@ -134,7 +156,7 @@ describe('HTML del listado', () => {
       new ApiError(0, 'Error de conexión', 'No se ha podido contactar con el servidor.'),
     );
 
-    const html = renderToStaticMarkup(await InmueblesPage(searchParams({})));
+    const html = renderToStaticMarkup(await ResultadosListado({ filtros: {} }));
 
     expect(html).not.toContain('application/ld+json');
     // Esqueleto de la ruta: el listado pedirá la página desde el navegador.

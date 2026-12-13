@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
+import { Suspense } from 'react';
 import { JsonLd } from '@/components/ui/json-ld';
 import { obtenerInmuebleServer } from '@/features/inmuebles/api-server';
 import { DetalleInmueble } from '@/features/inmuebles/components/detalle-inmueble';
+import { EsqueletoFicha } from '@/features/inmuebles/components/esqueleto-ficha';
 import {
   construirListingFicha,
   DESCRIPCION_GENERICA,
@@ -95,33 +97,50 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /**
- * Ficha SSR: los datos (y el JSON-LD) viajan en el HTML del servidor con
- * caché de 1 h; si la API no responde, el cliente reintenta como hasta ahora.
+ * Ficha SSR: el shell (esqueleto) flushea AL INSTANTE y la carga del inmueble
+ * corre por debajo del `<Suspense>` con caché de 1 h; si la API no responde,
+ * el cliente reintenta como hasta ahora.
+ *
+ * El `notFound()` de ids inválidos va ANTES del `Suspense`: así no se llega a
+ * montar ningún boundary que pueda abrir la respuesta antes de que
+ * `generateMetadata` fije el 404 real.
  */
 export default async function PaginaInmueble({ params }: Props) {
   const { id } = await params;
   if (!idValido(id)) {
     notFound();
   }
-  const carga = await cargarFicha(Number(id));
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
+
+  return (
+    <Suspense fallback={<EsqueletoFicha />}>
+      <FichaServida id={Number(id)} nonce={nonce} />
+    </Suspense>
+  );
+}
+
+/** Carga del inmueble POR DEBAJO del shell: no retrasa el primer pintado. */
+export async function FichaServida({
+  id,
+  nonce,
+}: Readonly<{ id: number; nonce?: string }>) {
+  const carga = await cargarFicha(id);
   if (carga.fase === 'no-existe') {
     notFound();
   }
-  const nonce = (await headers()).get('x-nonce') ?? undefined;
 
   if (carga.fase === 'fallo') {
     // API no responde: sin SSR de datos; el cliente reintenta como hasta ahora.
-    return <DetalleInmueble id={Number(id)} />;
+    return <DetalleInmueble id={id} />;
   }
 
-  const inmueble = carga.inmueble;
   const url = urlAbsoluta(`/inmuebles/${id}`);
   return (
     <>
-      <JsonLd datos={construirListingFicha(inmueble, url)} nonce={nonce} />
+      <JsonLd datos={construirListingFicha(carga.inmueble, url)} nonce={nonce} />
       {/* `key`: al cambiar de id se remonta con el `inicial` nuevo (sin datos
           del servidor, el componente ya reintenta desde el navegador). */}
-      <DetalleInmueble key={id} id={Number(id)} inicial={inmueble} />
+      <DetalleInmueble key={id} id={id} inicial={carga.inmueble} />
     </>
   );
 }

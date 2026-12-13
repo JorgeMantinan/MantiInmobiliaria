@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
+import { Suspense } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import PaginaInmueble, { generateMetadata } from '@/app/inmuebles/[id]/page';
+import PaginaInmueble, { FichaServida, generateMetadata } from '@/app/inmuebles/[id]/page';
 import { obtenerInmuebleServer } from '@/features/inmuebles/api-server';
 import type { InmuebleDetalle } from '@/features/inmuebles/types';
 import { ApiError } from '@/lib/api';
@@ -123,11 +124,30 @@ describe('generateMetadata de la ficha', () => {
   });
 });
 
-describe('HTML de la ficha', () => {
-  it('embebeJsonLdParseableYElAnuncioYaRenderizadoEnElServidor', async () => {
+describe('PaginaInmueble (shell)', () => {
+  it('envuelveLaFichaEnSuspenseParaFlushearElShellAlInstante', async () => {
+    // El `await` de la API vive en el hijo: el esqueleto sale en el primer
+    // byte y no se espera a la API para pintar nada.
+    const arbol = await PaginaInmueble(params('7'));
+
+    expect(arbol.type).toBe(Suspense);
+    const hijo = arbol.props.children as ReactElement<{ id: number; nonce?: string }>;
+    expect(hijo.type).toBe(FichaServida);
+    expect(hijo.props.id).toBe(7);
+    expect(hijo.props.nonce).toBe('nonce-prueba');
+  });
+
+  it('conIdInvalidoLanzaNotFoundAntesDeMontarElSuspense', async () => {
+    await expect(PaginaInmueble(params('0'))).rejects.toThrow('NEXT_NOT_FOUND');
+    expect(obtenerInmuebleServer).not.toHaveBeenCalled();
+  });
+});
+
+describe('FichaServida (HTML)', () => {
+  it('embebeJsonLdParseableConNonceYElAnuncioRenderizadoEnElServidor', async () => {
     vi.mocked(obtenerInmuebleServer).mockResolvedValue(DETALLE);
 
-    const html = renderToStaticMarkup(await PaginaInmueble(params('7')));
+    const html = renderToStaticMarkup(await FichaServida({ id: 7, nonce: 'nonce-prueba' }));
     const grafo = jsonLdDe(html);
 
     expect(grafo['@type']).toBe('RealEstateListing');
@@ -135,6 +155,8 @@ describe('HTML de la ficha', () => {
     expect(grafo.name).toBe(DETALLE.titulo);
     expect((grafo.offers as Record<string, unknown>).price).toBe(245000);
     expect((grafo.about as Record<string, unknown>)['@type']).toBe('Apartment');
+    // Sin el nonce de la CSP, el navegador (y los rastreadores) bloquean el script.
+    expect(html).toContain('nonce="nonce-prueba"');
     // El anuncio (título y precio) viaja en el HTML: no hace falta JS para leerlo.
     expect(html).toContain('Piso céntrico con ascensor');
     expect(html).toMatch(/245\.000\s€/);
@@ -145,25 +167,20 @@ describe('HTML de la ficha', () => {
       new ApiError(0, 'Error de conexión', 'No se ha podido contactar con el servidor.'),
     );
 
-    const html = renderToStaticMarkup(await PaginaInmueble(params('7')));
+    const html = renderToStaticMarkup(await FichaServida({ id: 7, nonce: 'nonce-prueba' }));
 
     expect(html).not.toContain('application/ld+json');
     // Estado de carga del cliente: la ficha reintenta desde el navegador.
     expect(html).toContain('Cargando el inmueble');
   });
 
-  it('conIdInvalidoLanzaElNotFoundDeLaRuta', async () => {
-    await expect(PaginaInmueble(params('0'))).rejects.toThrow('NEXT_NOT_FOUND');
-    expect(obtenerInmuebleServer).not.toHaveBeenCalled();
-  });
-
-  it('conUnIdQueNoExisteLaPaginaLanzaNotFound', async () => {
-    // Es la página (no generateMetadata) la que convierte el 404 de la API en
-    // el 404 de la ruta: sólo así el status HTTP es 404 de verdad.
+  it('conUnIdQueNoExisteLanzaNotFound', async () => {
+    // Es el contenido (no generateMetadata) el que convierte el 404 de la API
+    // en el 404 de la ruta cuando la metadata no lo ha detectado.
     vi.mocked(obtenerInmuebleServer).mockRejectedValue(
       new ApiError(404, 'Not Found', 'El inmueble no existe.'),
     );
 
-    await expect(PaginaInmueble(params('999999'))).rejects.toThrow('NEXT_NOT_FOUND');
+    await expect(FichaServida({ id: 999999 })).rejects.toThrow('NEXT_NOT_FOUND');
   });
 });
