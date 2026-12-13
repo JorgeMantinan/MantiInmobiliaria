@@ -125,7 +125,13 @@ async function leerCuerpo<T>(respuesta: Response): Promise<T | undefined> {
   }
 }
 
-async function apiErrorDesde(respuesta: Response): Promise<ApiError> {
+/**
+ * Traduce una respuesta con error a `ApiError` parseando el ProblemDetail
+ * (RFC 9457) si lo hay. Compartida por el cliente del navegador (`apiFetch`)
+ * y por el fetch del servidor (`features/inmuebles/api-server.ts`), para que
+ * ambos lean los errores con exactamente las mismas reglas.
+ */
+export async function apiErrorDesde(respuesta: Response): Promise<ApiError> {
   const problema = (await leerCuerpo<ProblemDetail>(respuesta)) ?? {};
   return new ApiError(
     respuesta.status,

@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { connection } from "next/server";
 import { Header } from "@/components/layout/header";
 import { ProveedorSesion } from "@/features/auth/session";
+import { SITE_URL } from "@/lib/seo";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -16,6 +17,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  // Origen del portal: absolutiza canónicas, Open Graph y JSON-LD (issue #34).
+  metadataBase: new URL(SITE_URL),
   title: "MantiInmobiliaria",
   description: "Portal de viviendas con mapa geolocalizado, modo swipe y profesionales de confianza.",
 };

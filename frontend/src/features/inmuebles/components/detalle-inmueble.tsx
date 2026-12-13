@@ -19,18 +19,37 @@ type EstadoFicha =
   | Readonly<{ fase: 'no-encontrado' }>
   | Readonly<{ fase: 'ok'; inmueble: InmuebleDetalle }>;
 
-/** Ficha completa: se carga desde el cliente con estados de carga/error/404. */
-export function DetalleInmueble({ id }: Readonly<{ id: number }>) {
-  const [estado, setEstado] = useState<EstadoFicha>({ fase: 'cargando' });
+type DetalleInmuebleProps = Readonly<{
+  /** Id de la ficha a mostrar. */
+  id: number;
+  /**
+   * Inmueble ya cargado por el SSR (issue #34): si coincide con `id`, la
+   * ficha se pinta directamente y NO se vuelve a pedir al navegador.
+   */
+  inicial?: InmuebleDetalle;
+}>;
+
+/** Ficha completa: pinta el dato del SSR o se carga desde el cliente. */
+export function DetalleInmueble({ id, inicial }: DetalleInmuebleProps) {
+  const [estado, setEstado] = useState<EstadoFicha>(() =>
+    inicial !== undefined && inicial.id === id
+      ? { fase: 'ok', inmueble: inicial }
+      : { fase: 'cargando' },
+  );
   /**
    * Generación de la carga en curso: al cambiar de `id` o al reintentar se
    * incrementa, de modo que una respuesta que llegue con la generación anterior
    * (p. ej. un reintento lento) se descarta en vez de pisar la ficha nueva.
    */
   const generacion = useRef(0);
+  /** Id cuya primera carga ya hizo el servidor (SSR) o ya está en curso. */
+  const idCargado = useRef<number | null>(
+    inicial !== undefined && inicial.id === id ? id : null,
+  );
 
   const cargar = useCallback(() => {
     const generacionActual = ++generacion.current;
+    idCargado.current = id;
     obtenerInmueble(id)
       .then((inmueble) => {
         if (generacionActual !== generacion.current) return;
@@ -47,8 +66,12 @@ export function DetalleInmueble({ id }: Readonly<{ id: number }>) {
   }, [id]);
 
   useEffect(() => {
+    // El SSR ya trae ESTE inmueble (`idCargado`): no se vuelve a pedir. La
+    // página monta la ficha con `key={id}`, así que un cambio de id remonta el
+    // componente con el `inicial` nuevo en vez de heredar el estado anterior.
+    if (idCargado.current === id) return;
     cargar();
-  }, [cargar]);
+  }, [cargar, id]);
 
   function reintentar() {
     setEstado({ fase: 'cargando' });

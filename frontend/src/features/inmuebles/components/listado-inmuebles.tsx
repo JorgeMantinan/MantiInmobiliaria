@@ -2,19 +2,24 @@
 
 import { Boton } from '@/components/ui/boton';
 import { GuardarComoAlerta } from '@/features/alertas/components/guardar-como-alerta';
-import { useListadoInmuebles } from '../hooks/use-listado-inmuebles';
+import { useListadoInmuebles, type DatosInicialesListado } from '../hooks/use-listado-inmuebles';
 import { BarraFiltros } from './barra-filtros';
 import { ConmutadorVista } from './conmutador-vista';
 import { ListadoCargando, ListadoError, ListadoVacio } from './estados-listado';
 import { TarjetaInmueble } from './tarjeta-inmueble';
 import { VistaMapa } from './vista-mapa';
 
+type ListadoInmueblesProps = Readonly<{
+  /** Primera página ya cargada por el SSR; si no encaja con la URL, se pide. */
+  datosIniciales?: DatosInicialesListado;
+}>;
+
 /**
  * Listado público: pinta los estados (carga / error / vacío / resultados),
  * alterna entre vista Lista y vista Mapa (misma carga del hook) y delega los
  * datos y la sincronización con la URL en `useListadoInmuebles`.
  */
-export function ListadoInmuebles() {
+export function ListadoInmuebles({ datosIniciales }: ListadoInmueblesProps) {
   const {
     filtros,
     consulta,
@@ -31,7 +36,7 @@ export function ListadoInmuebles() {
     reintentar,
     cargarMas,
     cambiarVista,
-  } = useListadoInmuebles();
+  } = useListadoInmuebles(datosIniciales);
 
   return (
     <section aria-labelledby="titulo-listado" className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
