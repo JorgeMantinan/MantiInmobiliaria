@@ -7,8 +7,8 @@
  */
 import { apiFetch } from '@/lib/api';
 import type {
-  AltaCreada,
   AltaProfesional,
+  AltaRegistro,
   Gremio,
   SolicitudCreada,
   SolicitudNueva,
@@ -30,7 +30,11 @@ export function crearSolicitud(datos: SolicitudNueva): Promise<SolicitudCreada> 
   return apiFetch<SolicitudCreada>(RUTAS.solicitudes, { method: 'POST', body: datos });
 }
 
-/** `POST /api/v1/profesionales/registro` — 201 `{id, estado:'PENDIENTE'}`; 409 si el email existe. */
-export function registrarProfesional(datos: AltaProfesional): Promise<AltaCreada> {
-  return apiFetch<AltaCreada>(RUTAS.registro, { method: 'POST', body: datos });
+/**
+ * `POST /api/v1/profesionales/registro` — 202 `{mensaje}` SIEMPRE idéntico,
+ * también si el email ya estaba registrado (anti-enumeración, sin `id` ni
+ * `estado`).
+ */
+export function registrarProfesional(datos: AltaProfesional): Promise<AltaRegistro> {
+  return apiFetch<AltaRegistro>(RUTAS.registro, { method: 'POST', body: datos });
 }

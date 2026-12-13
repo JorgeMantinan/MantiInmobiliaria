@@ -9,8 +9,6 @@ export const MENSAJES = {
   registro: 'No se ha podido completar el registro.',
   /** 429 del backend: mensaje neutro, vale para solicitud y para el alta. */
   rateLimit: 'Demasiadas peticiones, inténtalo más tarde',
-  /** 409 del registro de profesional (email duplicado). */
-  emailRepetido: 'Ese email ya está registrado.',
   solicitudEnviada: 'Solicitud enviada, te contactarán los profesionales',
   registroRecibido: 'Registro recibido — validaremos tu cuenta y recibirás notificaciones',
 } as const;

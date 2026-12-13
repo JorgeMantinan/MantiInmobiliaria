@@ -22,7 +22,7 @@ const GREMIOS = [
   { slug: 'electricista', nombre: 'Electricista' },
 ];
 
-const REGISTRO = { id: 7, estado: 'PENDIENTE' as const };
+const REGISTRO = { mensaje: 'Registro recibido: revisaremos tu alta y te contactaremos por email.' };
 
 /** Respuesta por ruta; un `Error` se lanza (así se simulan los ProblemDetail). */
 function conRutas(rutas: Readonly<Record<string, unknown>>): void {
@@ -89,10 +89,13 @@ describe('FormularioAlta', () => {
     );
   });
 
-  it('con_email_ya_registrado_muestra_el_conflicto_del_backend', async () => {
+  it('con_email_ya_registrado_el_backend_responde_202_y_se_muestra_la_confirmacion', async () => {
+    // El alta duplicada ya NO devuelve 409: responde el MISMO 202 que una
+    // alta nueva (anti-enumeración, issue #46), así que sólo puede salir la
+    // confirmación genérica y nunca el aviso de "email repetido".
     conRutas({
       '/api/v1/gremios': GREMIOS,
-      '/api/v1/profesionales/registro': new ApiError(409, 'Conflicto', 'El email ya existe'),
+      '/api/v1/profesionales/registro': REGISTRO,
     });
     const usuario = userEvent.setup();
     render(<FormularioAlta />);
@@ -101,8 +104,12 @@ describe('FormularioAlta', () => {
     await rellenar(usuario);
     await enviar(usuario);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Ese email ya está registrado.');
-    expect(screen.getByLabelText('Email')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Registro recibido — validaremos tu cuenta y recibirás notificaciones',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('sin_gremios_no_envia_el_registro_y_muestra_el_aviso', async () => {

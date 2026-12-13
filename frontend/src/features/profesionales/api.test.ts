@@ -48,9 +48,10 @@ describe('api de profesionales', () => {
     expect(resultado).toEqual(creada);
   });
 
-  it('registrar_profesional_postea_su_contrato_y_devuelve_estado_pendiente', async () => {
+  it('registrar_profesional_postea_su_contrato_y_devuelve_el_aviso_de_recepcion', async () => {
     const alta = { nombre: 'Luis Fontanero', email: 'luis@ejemplo.com', gremios: ['fontanero'] };
-    vi.mocked(apiFetch).mockResolvedValue({ id: 7, estado: 'PENDIENTE' });
+    const aviso = { mensaje: 'Registro recibido: revisaremos tu alta y te contactaremos por email.' };
+    vi.mocked(apiFetch).mockResolvedValue(aviso);
 
     const resultado = await registrarProfesional(alta);
 
@@ -58,6 +59,7 @@ describe('api de profesionales', () => {
       method: 'POST',
       body: alta,
     });
-    expect(resultado.estado).toBe('PENDIENTE');
+    // 202 idéntico exista o no el email: ya no hay id ni estado que leer.
+    expect(resultado.mensaje).toContain('Registro recibido');
   });
 });
