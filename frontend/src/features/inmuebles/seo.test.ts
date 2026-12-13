@@ -198,6 +198,14 @@ describe('tituloListado', () => {
   it('losParametrosQueNoSonFiltros_noCambianElTitulo', () => {
     expect(tituloListado({ sort: 'precio_asc' })).toBe('Inmuebles en venta y alquiler');
   });
+
+  it('incluyeElFiltroDestacadoConElAdjetivoConcordado', () => {
+    expect(tituloListado({ destacado: true })).toBe('Viviendas destacadas');
+    expect(tituloListado({ destacado: false })).toBe('Viviendas');
+    expect(tituloListado({ tipo: 'PISO', destacado: true })).toBe('Pisos destacados');
+    expect(tituloListado({ tipo: 'CASA', destacado: true })).toBe('Casas destacadas');
+    expect(descripcionListado({ destacado: true })).toContain('Viviendas destacadas');
+  });
 });
 
 describe('descripcionListado', () => {

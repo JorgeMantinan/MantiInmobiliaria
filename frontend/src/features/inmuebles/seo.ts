@@ -23,6 +23,30 @@ const PLURALES_TIPO: Readonly<Record<TipoInmueble, string>> = {
   TERRENO: "Terrenos",
 };
 
+/**
+ * Los mismos plurales con "destacado" ya concordado en género y número, para
+ * `?destacado=true` ("Viviendas destacadas", "Casas destacadas", …).
+ */
+const PLURALES_DESTACADOS: Readonly<Record<TipoInmueble, string>> = {
+  PISO: "Pisos destacados",
+  CASA: "Casas destacadas",
+  ATICO: "Áticos destacados",
+  DUPLEX: "Dúplex destacados",
+  ESTUDIO: "Estudios destacados",
+  LOCAL: "Locales destacados",
+  TERRENO: "Terrenos destacados",
+};
+
+/** Sujeto del título/descripción: el tipo y, si procede, el filtro `destacado`. */
+function sujetoListado(filtros: FiltrosInmuebles): string {
+  if (filtros.tipo !== undefined) {
+    return filtros.destacado === true
+      ? PLURALES_DESTACADOS[filtros.tipo]
+      : PLURALES_TIPO[filtros.tipo];
+  }
+  return filtros.destacado === true ? "Viviendas destacadas" : "Viviendas";
+}
+
 /** Título/descripción por defecto del listado (sin filtros). */
 export const TITULO_LISTADO_BASE = "Inmuebles en venta y alquiler";
 export const DESCRIPCION_LISTADO_BASE =
@@ -140,7 +164,8 @@ function hayFiltros(filtros: FiltrosInmuebles): boolean {
     filtros.municipio !== undefined ||
     filtros.precioMin !== undefined ||
     filtros.precioMax !== undefined ||
-    filtros.habitacionesMin !== undefined
+    filtros.habitacionesMin !== undefined ||
+    filtros.destacado !== undefined
   );
 }
 
@@ -167,7 +192,7 @@ export function tituloListado(filtros: FiltrosInmuebles): string {
   if (!hayFiltros(filtros)) {
     return TITULO_LISTADO_BASE;
   }
-  const partes: string[] = [filtros.tipo !== undefined ? PLURALES_TIPO[filtros.tipo] : "Viviendas"];
+  const partes: string[] = [sujetoListado(filtros)];
   if (filtros.estado !== undefined) {
     partes.push(filtros.estado === "VENTA" ? "en venta" : "en alquiler");
   }
