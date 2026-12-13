@@ -283,8 +283,9 @@ class InmuebleApiTest {
     }
 
     /**
-     * El patrón llega a JDBC ya en minúsculas (toLowerCase del servicio); con el
-     * parámetro pre-plegado la query sigue siendo case-insensitive.
+     * El patrón llega a JDBC ya en minúsculas (toLowerCase en infra,
+     * {@code PatronMunicipio.de}); con el parámetro pre-plegado la query sigue
+     * siendo case-insensitive.
      */
     @Test
     void listado_sinFiltros_caseInsensitive() throws Exception {

@@ -43,7 +43,7 @@ public interface InmuebleJpaRepository extends JpaRepository<Inmueble, Long> {
      * como {@code JAVA_OBJECT} (null → bytea en pgjdbc →
      * {@code function lower(bytea) does not exist} al listar sin filtros). El
      * plegado de mayúsculas del patrón se hace en Java
-     * ({@code BusquedaInmuebleService.patronMunicipio}); la columna sí lleva
+     * ({@link PatronMunicipio#de}, en infra); la columna sí lleva
      * {@code LOWER()} para seguir usando el índice GIN trgm sobre
      * {@code lower(municipio)}.
      */
