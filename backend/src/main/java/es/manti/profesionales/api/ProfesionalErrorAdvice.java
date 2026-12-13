@@ -1,7 +1,6 @@
 package es.manti.profesionales.api;
 
 import es.manti.profesionales.domain.ClaveIdempotenciaConflictivaException;
-import es.manti.profesionales.domain.EmailProfesionalYaRegistradoException;
 import es.manti.profesionales.domain.EstadoProfesionalNoPermitidoException;
 import es.manti.profesionales.domain.GremioInexistenteException;
 import es.manti.shared.notificaciones.NotificacionException;
@@ -38,14 +37,6 @@ public class ProfesionalErrorAdvice {
         return Problems.conErrores(HttpStatus.BAD_REQUEST, "gremio-inexistente",
                 "Gremio inexistente", e.getMessage(), request,
                 List.of(Problems.error("gremios", e.getMessage())));
-    }
-
-    /** Registro con un email ya usado → 409. */
-    @ExceptionHandler(EmailProfesionalYaRegistradoException.class)
-    public ProblemDetail emailYaRegistrado(EmailProfesionalYaRegistradoException e,
-                                           HttpServletRequest request) {
-        return Problems.crear(HttpStatus.CONFLICT, "email-ya-registrado",
-                "Email ya registrado", e.getMessage(), request);
     }
 
     /** Clave Idempotency-Key reutilizada con otro cuerpo → 409. */

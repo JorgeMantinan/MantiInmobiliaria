@@ -18,8 +18,6 @@ public interface ProfesionalMapper {
 
     RegistroProfesionalCommand toCommand(ProfesionalRegistroRequest request);
 
-    ProfesionalEstadoResponse toRegistroResponse(Profesional profesional);
-
     ProfesionalEstadoResponse toEstadoResponse(Profesional profesional);
 
     ProfesionalAdminResponse toAdminResponse(ProfesionalResumen resumen);

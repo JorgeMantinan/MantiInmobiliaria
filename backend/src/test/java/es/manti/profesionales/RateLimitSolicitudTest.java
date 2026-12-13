@@ -69,7 +69,7 @@ class RateLimitSolicitudTest {
             mockMvc.perform(post("/api/v1/profesionales/registro")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(cuerpoProfesional()))
-                    .andExpect(status().isCreated());
+                    .andExpect(status().isAccepted());
         }
 
         mockMvc.perform(post("/api/v1/profesionales/registro")
