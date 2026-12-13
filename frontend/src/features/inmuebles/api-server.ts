@@ -15,8 +15,7 @@
  * Aún así, TODO error se traduce a `ApiError` para que una API caída deje la
  * página en su estado de fallback en vez de tumbar el render.
  */
-import { ApiError } from "@/lib/api";
-import type { ErrorCampo } from "@/lib/tipos";
+import { ApiError, apiErrorDesde } from "@/lib/api";
 import { construirQueryInmuebles, LIMITE_PAGINA } from "./filtros";
 import type { FiltrosInmuebles, InmuebleDetalle, PaginaInmuebles } from "./types";
 
@@ -48,29 +47,6 @@ const BASE = (
   "http://localhost:8080"
 ).replace(/\/+$/, "");
 
-type ProblemDetail = Readonly<{
-  type?: string;
-  title?: string;
-  detail?: string;
-  errors?: readonly ErrorCampo[];
-}>;
-
-async function errorDesde(respuesta: Response): Promise<ApiError> {
-  let problema: ProblemDetail = {};
-  try {
-    problema = (await respuesta.json()) as ProblemDetail;
-  } catch {
-    // Cuerpo ausente o no JSON: se mantiene el error genérico con el status.
-  }
-  return new ApiError(
-    respuesta.status,
-    problema.title ?? "Error de la API",
-    problema.detail ?? `El servidor ha devuelto un error (${respuesta.status}).`,
-    problema.errors ?? [],
-    problema.type ?? "",
-  );
-}
-
 /** `GET` tipado a la API con caché ISR (`revalidate`) y errores RFC 9457. */
 async function getJson<T>(ruta: string, revalidate: number): Promise<T> {
   let respuesta: Response;
@@ -86,7 +62,7 @@ async function getJson<T>(ruta: string, revalidate: number): Promise<T> {
   }
 
   if (!respuesta.ok) {
-    throw await errorDesde(respuesta);
+    throw await apiErrorDesde(respuesta);
   }
 
   const texto = await respuesta.text();
