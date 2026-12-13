@@ -69,7 +69,7 @@ Para cargar el seed de desarrollo (35 inmuebles de ejemplo y usuario admin), arr
 cd backend && ./mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
-El seed vive en `backend/src/main/resources/db/dev/` y solo se aplica con ese perfil; en producción no se ejecuta. La contraseña del usuario admin de desarrollo no está en el repo (solo su hash BCrypt en la semilla); la facilita el equipo.
+El seed vive en `backend/src/main/resources/db/dev/` y solo se aplica con ese perfil; en producción no se ejecuta. Además, el artefacto de despliegue se construye con el perfil Maven `-Pprod` (activado en `backend/Dockerfile`), que ni siquiera empaqueta `db/dev/**` ni `spring-boot-devtools` en el jar (issues #23 y #12). La contraseña del usuario admin de desarrollo no está en el repo (solo su hash BCrypt en la semilla); la facilita el equipo.
 
 ## Tests
 
