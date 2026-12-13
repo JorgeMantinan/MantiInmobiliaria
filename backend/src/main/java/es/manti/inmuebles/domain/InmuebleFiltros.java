@@ -21,14 +21,15 @@ import java.math.BigDecimal;
  * ({@code columna = null}): eso evaluaría a {@code NULL} y excluiría filas por
  * accidente.</p>
  *
- * @param municipioPatron patrón ya construido (y ya en minúsculas) para
- *                        {@code LOWER(municipio) LIKE ?} con comodines
- *                        escapados ({@code %foo%}), o null si no se filtra
+ * @param municipio valor CRUDO del filtro, tal y como lo introduce el usuario
+ *                  (o lo guarda la alerta); null o en blanco = sin filtrar. El
+ *                  patrón LIKE (comodines, escape y minúsculas) se construye en
+ *                  infra ({@code PatronMunicipio.de}), no aquí (issue #20)
  */
 public record InmuebleFiltros(
         EstadoInmueble estado,
         TipoInmueble tipo,
-        String municipioPatron,
+        String municipio,
         BigDecimal precioMin,
         BigDecimal precioMax,
         Short habitacionesMin,

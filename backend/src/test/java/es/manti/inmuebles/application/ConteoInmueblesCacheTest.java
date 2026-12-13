@@ -47,7 +47,7 @@ class ConteoInmueblesCacheTest {
 
     @Test
     void contar_losMismosFiltros_consultaElRepositorioUnaSolaVez() {
-        InmuebleFiltros filtros = new InmuebleFiltros(null, null, "%madrid%",
+        InmuebleFiltros filtros = new InmuebleFiltros(null, null, "madrid",
                 new BigDecimal("100000"), null, null, null);
         when(repository.contar(filtros)).thenReturn(7L);
 
@@ -75,7 +75,7 @@ class ConteoInmueblesCacheTest {
     @Test
     void contar_filtrosDistintos_noCompartenEntrada() {
         InmuebleFiltros sinFiltros = new InmuebleFiltros(null, null, null, null, null, null, null);
-        InmuebleFiltros conMunicipio = new InmuebleFiltros(null, null, "%madrid%",
+        InmuebleFiltros conMunicipio = new InmuebleFiltros(null, null, "madrid",
                 null, null, null, null);
         when(repository.contar(sinFiltros)).thenReturn(10L);
         when(repository.contar(conMunicipio)).thenReturn(4L);

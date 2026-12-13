@@ -185,11 +185,14 @@ public class AlertaLoteService {
         }
     }
 
-    /** Filtros almacenados como los del listado (patrón de municipio incluido). */
+    /**
+     * Filtros almacenados como los del listado: el municipio viaja CRUDO y el
+     * patrón LIKE lo construye infra al consultarlo (issue #20).
+     */
     static InmuebleFiltros filtrosDe(AlertaBusqueda alerta) {
         return new InmuebleFiltros(
                 alerta.getEstado(), alerta.getTipo(),
-                BusquedaInmuebleService.patronMunicipio(alerta.getMunicipio()),
+                alerta.getMunicipio(),
                 alerta.getPrecioMin(), alerta.getPrecioMax(),
                 alerta.getHabitacionesMin(), alerta.getDestacado());
     }

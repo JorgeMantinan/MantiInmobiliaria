@@ -35,8 +35,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Unitario del servicio de búsqueda: patrón ILIKE, validación de rangos y
- *  delegación del total a la caché de conteos (issue #27). */
+/** Unitario del servicio de búsqueda: validación de rangos, paginación por
+ *  cursor y delegación del total a la caché de conteos (issue #27). El patrón
+ *  LIKE de municipio se prueba en {@code PatronMunicipioTest} (infra, issue #20). */
 @ExtendWith(MockitoExtension.class)
 class BusquedaInmuebleServiceTest {
 
@@ -54,27 +55,6 @@ class BusquedaInmuebleServiceTest {
     @BeforeEach
     void setUp() {
         service = new BusquedaInmuebleService(repository, media, conteoCache);
-    }
-
-    @Test
-    void patronMunicipio_ausenteOVacio_devuelveNull() {
-        assertThat(BusquedaInmuebleService.patronMunicipio(null)).isNull();
-        assertThat(BusquedaInmuebleService.patronMunicipio("   ")).isNull();
-    }
-
-    @Test
-    void patronMunicipio_conValor_loEnvuelveEnComodinesYRecortaEnMinusculas() {
-        // El plegado de mayúsculas se hace en Java: la query usa
-        // LOWER(columna) LIKE ? sin LOWER(:p) (bind JAVA_OBJECT→bytea en null).
-        assertThat(BusquedaInmuebleService.patronMunicipio("  Madrid "))
-                .isEqualTo("%madrid%");
-    }
-
-    @Test
-    void patronMunicipio_escapaLosComodinesDelLike() {
-        // El escape va ANTES del toLowerCase: '!' no se altera al bajar el patrón.
-        assertThat(BusquedaInmuebleService.patronMunicipio("100%_A!"))
-                .isEqualTo("%100!%!_a!!%");
     }
 
     // ------------------------------------------------------------------

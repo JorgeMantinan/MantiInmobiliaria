@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -51,7 +50,7 @@ public class BusquedaInmuebleService {
         InmuebleFiltros filtros = new InmuebleFiltros(
                 comando.estado(),
                 comando.tipo(),
-                patronMunicipio(comando.municipio()),
+                comando.municipio(),
                 comando.precioMin(),
                 comando.precioMax(),
                 comando.habitacionesMin(),
@@ -110,24 +109,6 @@ public class BusquedaInmuebleService {
         if (comando.habitacionesMin() != null && comando.habitacionesMin() < 0) {
             throw new ParametroInvalidoException("habitacionesMin", "no puede ser negativo");
         }
-    }
-
-    /**
-     * Patrón para {@code LOWER(municipio) LIKE ? ESCAPE '!'}: recorta, escapa los
-     * comodines del LIKE y envuelve en {@code %}; el plegado de mayúsculas se
-     * hace AQUÍ ({@code toLowerCase}) y no con {@code LOWER(:p)} en la query:
-     * Hibernate no infiere el tipo JDBC de un parámetro dentro de una función y
-     * lo bindea como {@code JAVA_OBJECT} (null → bytea en pgjdbc), lo que
-     * rompía el listado sin filtros con {@code function lower(bytea) does not
-     * exist}. El escape va antes porque {@code toLowerCase} no altera {@code '!'}.
-     */
-    static String patronMunicipio(String municipio) {
-        if (municipio == null || municipio.isBlank()) {
-            return null;
-        }
-        String limpio = municipio.trim();
-        String escapado = limpio.replace("!", "!!").replace("%", "!%").replace("_", "!_");
-        return "%" + escapado.toLowerCase(Locale.ROOT) + "%";
     }
 
     private static String codificarCursor(InmuebleOrden orden, InmuebleResumen ultima) {
