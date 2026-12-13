@@ -10,6 +10,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.SQLException;
 import java.util.List;
 
 /**
@@ -26,16 +27,31 @@ import java.util.List;
  * <p>SIN {@code @Transactional} en el método: la comprobación de duplicado y
  * el INSERT van en transacciones separadas (patrón de {@code AuthService})
  * para que una carrera entre ambas pueda capturarse FUERA de la transacción
- * y responder exactamente lo mismo que un duplicado visto — la constraint
- * {@code uq_profesionales_email} sólo se tolera si es ÉSA la que choca.</p>
+ * y responder exactamente lo mismo que un duplicado visto. Sólo se tolera el
+ * choque de la UNIQUE del email (por nombre de constraint o por SQLSTATE
+ * 23505); cualquier otra violación se propaga.</p>
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class RegistroProfesionalService {
 
-    /** Constraint UNIQUE del email (migración V4). */
+    /**
+     * Constraint UNIQUE del email (migración V4) y SQLSTATE de
+     * {@code unique_violation} (clase 23 de PostgreSQL).
+     *
+     * <p>El alta se ejecuta con {@code GenerationType.IDENTITY} + el
+     * {@code saveAndFlush} del adaptador, o sea DENTRO del callback de
+     * {@link TransactionTemplate}, así que el choque de la carrera llega al
+     * {@code catch} de {@link #registrar}. Si el identificador pasara a
+     * SEQUENCE y el INSERT se difiriera al commit de una transacción EXTERNA
+     * al caso de uso, el choque saltaría fuera de ese catch y volvería a
+     * mapearse como 409 genérico de integridad en el advice global.</p>
+     */
     static final String CONSTRAINT_EMAIL = "uq_profesionales_email";
+
+    /** SQLSTATE {@code unique_violation}: idéntico venga de donde venga. */
+    static final String SQLSTATE_DUPLICADO = "23505";
 
     private final ProfesionalRepository profesionales;
     private final GremioService gremios;
@@ -62,6 +78,9 @@ public class RegistroProfesionalService {
             });
         } catch (DataIntegrityViolationException carrera) {
             if (!esEmailDuplicado(carrera)) {
+                // Otra constraint (CHECK, FK...): NO es un duplicado, se
+                // propaga y el advice global responde 409 genérico de
+                // integridad — nunca el 409 de "email ya registrado".
                 throw carrera;
             }
             // Otra petición ganó la ventana existsEmail/INSERT: mismo
@@ -71,11 +90,18 @@ public class RegistroProfesionalService {
         }
     }
 
-    /** ¿El choque fue la UNIQUE del email (y no otra constraint)? */
+    /**
+     * ¿El choque fue la UNIQUE del email (y no otra constraint)? Por el
+     * nombre de la constraint O por el SQLSTATE 23505 recorriendo la cadena
+     * de causas: el código de clase es estable aunque cambie el nombre.
+     */
     private static boolean esEmailDuplicado(DataIntegrityViolationException carrera) {
         for (Throwable causa = carrera; causa != null; causa = causa.getCause()) {
             String mensaje = causa.getMessage();
             if (mensaje != null && mensaje.contains(CONSTRAINT_EMAIL)) {
+                return true;
+            }
+            if (causa instanceof SQLException sql && SQLSTATE_DUPLICADO.equals(sql.getSQLState())) {
                 return true;
             }
         }

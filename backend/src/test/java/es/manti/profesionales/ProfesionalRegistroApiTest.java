@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -14,12 +15,15 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -128,6 +132,60 @@ class ProfesionalRegistroApiTest {
                 .as("la carrera responde exactamente como un alta nueva")
                 .isEqualTo(nueva.getResponse().getContentAsString());
         assertThat(contarFilas(email)).isEqualTo(1);
+    }
+
+    /**
+     * La carrera se reconoce también por el SQLSTATE 23505
+     * ({@code unique_violation}) cuando el mensaje NO menciona la constraint:
+     * misma respuesta 202 que un alta nueva (review de seguridad).
+     */
+    @Test
+    void registrar_carreraConSqlState23505_devuelveElMismo202() throws Exception {
+        MvcResult referencia = mockMvc.perform(post(RUTA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpo("it-pro-ref-" + UUID.randomUUID() + "@example.com")))
+                .andExpect(status().isAccepted())
+                .andReturn();
+
+        doThrow(new DataIntegrityViolationException(
+                        "insert into profesionales (email) values ($1)",
+                        new SQLException("duplicate key value violates unique constraint "
+                                + "\"otra_unica_distinta\"", "23505")))
+                .when(profesionales).guardar(any());
+
+        MvcResult carrera = mockMvc.perform(post(RUTA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpo("it-pro-23505-" + UUID.randomUUID() + "@example.com")))
+                .andExpect(status().isAccepted())
+                .andReturn();
+
+        assertThat(carrera.getResponse().getContentAsString())
+                .as("el SQLSTATE 23505 se responde como el duplicado normal")
+                .isEqualTo(referencia.getResponse().getContentAsString());
+    }
+
+    /**
+     * Fija el diseño ante una violación que NO es el email (otro mensaje y
+     * otro SQLSTATE): NO se confunde con un duplicado, se propaga y el advice
+     * GLOBAL de {@code shared} responde el 409 genérico de integridad — nunca
+     * el 409 de "email ya registrado" (que ya no existe) ni un 500.
+     */
+    @Test
+    void registrar_violacionDeIntegridadNoReconocida_devuelve409GenericoDeIntegridad() throws Exception {
+        doThrow(new DataIntegrityViolationException(
+                        "check constraint \"ck_profesionales_estado\" violated",
+                        new SQLException("violates check constraint \"ck_profesionales_estado\"",
+                                "23514")))
+                .when(profesionales).guardar(any());
+
+        mockMvc.perform(post(RUTA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpo("it-pro-check-" + UUID.randomUUID() + "@example.com")))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type")
+                        .value("https://api.manti.dev/problems/conflicto-integridad"))
+                .andExpect(jsonPath("$.title").value("Conflicto"));
     }
 
     @Test
