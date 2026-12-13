@@ -114,8 +114,10 @@ public class AccountRateLimitFilter extends OncePerRequestFilter {
             JsonNode emailNode = nodo == null ? null : nodo.get("email");
             email = (emailNode != null && emailNode.isString()) ? emailNode.asString() : null;
         } catch (RuntimeException e) {
-            // Jackson 3 lanza excepciones unchecked: JSON ilegible.
-            log.debug("Login con JSON ilegible en el filtro de cuenta: {}", e.getMessage());
+            // Sólo el TIPO del fallo: el mensaje de un parseo de Jackson puede
+            // arrastrar fragmentos del cuerpo (email y password del login).
+            log.debug("Login con JSON ilegible en el filtro de cuenta ({})",
+                    e.getClass().getSimpleName());
             email = null;
         }
         if (email == null || email.isBlank()) {

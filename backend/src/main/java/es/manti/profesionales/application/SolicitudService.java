@@ -6,6 +6,7 @@ import es.manti.profesionales.domain.Solicitud;
 import es.manti.profesionales.domain.SolicitudIdempotencia;
 import es.manti.profesionales.domain.SolicitudIdempotenciaRepository;
 import es.manti.profesionales.domain.SolicitudRepository;
+import es.manti.shared.log.Pii;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -80,8 +81,10 @@ public class SolicitudService {
                 comando.municipio(), comando.descripcion(), pedidos));
         // Misma transacción: sin commit no hay filas de notificación.
         outbox.encolarParaSolicitud(solicitud);
+        // El municipio es PII del solicitante (issue #45): se loguea sólo con
+        // prefijo, para poder diagnosticar sin dejar el dato completo.
         log.info("Solicitud {} creada en {} ({} gremio(s))",
-                solicitud.getId(), solicitud.getMunicipio(), pedidos.size());
+                solicitud.getId(), Pii.mascararTexto(solicitud.getMunicipio()), pedidos.size());
         return solicitud;
     }
 
