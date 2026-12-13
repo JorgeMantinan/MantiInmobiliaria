@@ -6,7 +6,8 @@
  * navegador (cookie de credenciales, Bearer en memoria, refresh en 401) y su
  * `fetch` no fija `next.revalidate`. Aquí las peticiones son anónimas, van a
  * `API_URL_SERVER` (URL interna, p. ej. Vercel → backend por red privada; si
- * no está definida se usa `NEXT_PUBLIC_API_URL`) y se cachean una hora.
+ * no está definida se usa `NEXT_PUBLIC_API_URL`) y se cachean por ruta:
+ * 1 h la ficha, 5 min el listado.
  *
  * Nada de esto se ejecuta en `next build`: el root layout fuerza render
  * dinámico (`connection()` por la CSP con nonce, issue #39), así que las
@@ -19,8 +20,19 @@ import type { ErrorCampo } from "@/lib/tipos";
 import { construirQueryInmuebles, LIMITE_PAGINA } from "./filtros";
 import type { FiltrosInmuebles, InmuebleDetalle, PaginaInmuebles } from "./types";
 
-/** Segundos de validez de la caché de datos (ISR): 1 hora. */
-export const REVALIDATE_SEGUNDOS = 3600;
+/**
+ * Segundos de validez de la caché de datos (ISR) de la FICHA: el anuncio
+ * cambia poco y es la página estrella del SEO, así que aguanta una hora.
+ */
+export const REVALIDATE_FICHA_SEGUNDOS = 3600;
+
+/**
+ * Segundos de validez de la caché de datos (ISR) del LISTADO: su primera
+ * página alimenta el HTML público y precios, altas y bajas se mueven más a
+ * menudo que el detalle; 5 minutos lo mantiene fresco sin golpear la API en
+ * cada petición (la ficha se queda en `REVALIDATE_FICHA_SEGUNDOS`).
+ */
+export const REVALIDATE_LISTADO_SEGUNDOS = 300;
 
 /**
  * Tope de espera de una petición SSR: si la API no contesta, la página
@@ -59,13 +71,13 @@ async function errorDesde(respuesta: Response): Promise<ApiError> {
   );
 }
 
-/** `GET` tipado a la API con caché ISR y errores RFC 9457 → `ApiError`. */
-async function getJson<T>(ruta: string): Promise<T> {
+/** `GET` tipado a la API con caché ISR (`revalidate`) y errores RFC 9457. */
+async function getJson<T>(ruta: string, revalidate: number): Promise<T> {
   let respuesta: Response;
   try {
     respuesta = await fetch(`${BASE}${ruta}`, {
       headers: { Accept: "application/json" },
-      next: { revalidate: REVALIDATE_SEGUNDOS },
+      next: { revalidate },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch {
@@ -90,7 +102,7 @@ async function getJson<T>(ruta: string): Promise<T> {
 
 /** `GET /api/v1/inmuebles/{id}` en el servidor; 404 ⇒ `ApiError(404)`. */
 export async function obtenerInmuebleServer(id: number): Promise<InmuebleDetalle> {
-  return getJson<InmuebleDetalle>(`/api/v1/inmuebles/${id}`);
+  return getJson<InmuebleDetalle>(`/api/v1/inmuebles/${id}`, REVALIDATE_FICHA_SEGUNDOS);
 }
 
 /** `GET /api/v1/inmuebles` en el servidor: primera página con filtros. */
@@ -99,5 +111,5 @@ export async function listarInmueblesServer(
   limite: number = LIMITE_PAGINA,
 ): Promise<PaginaInmuebles> {
   const query = construirQueryInmuebles(filtros, { limit: limite });
-  return getJson<PaginaInmuebles>(`/api/v1/inmuebles${query}`);
+  return getJson<PaginaInmuebles>(`/api/v1/inmuebles${query}`, REVALIDATE_LISTADO_SEGUNDOS);
 }
