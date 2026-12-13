@@ -58,6 +58,10 @@ class AccountRateLimitFilterLogPiiTest {
                     .extracting(ILoggingEvent::getFormattedMessage)
                     .isNotEmpty()
                     .anySatisfy(mensaje -> assertThat(mensaje).contains("JSON ilegible"))
+                    .anySatisfy(mensaje -> assertThat(mensaje).contains("StreamReadException"))
+                    .anySatisfy(mensaje -> assertThat(mensaje)
+                            .as("ubicación línea/columna sin contenido del cuerpo")
+                            .contains("línea").contains("columna"))
                     .allSatisfy(mensaje -> assertThat(mensaje)
                             .doesNotContain(email)
                             .doesNotContain(local));

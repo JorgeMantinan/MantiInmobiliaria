@@ -14,6 +14,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.filter.OncePerRequestFilter;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.TokenStreamLocation;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -114,10 +116,11 @@ public class AccountRateLimitFilter extends OncePerRequestFilter {
             JsonNode emailNode = nodo == null ? null : nodo.get("email");
             email = (emailNode != null && emailNode.isString()) ? emailNode.asString() : null;
         } catch (RuntimeException e) {
-            // Sólo el TIPO del fallo: el mensaje de un parseo de Jackson puede
-            // arrastrar fragmentos del cuerpo (email y password del login).
-            log.debug("Login con JSON ilegible en el filtro de cuenta ({})",
-                    e.getClass().getSimpleName());
+            // El mensaje de un parseo de Jackson puede arrastrar fragmentos
+            // del cuerpo (email y password del login): sólo el TIPO y la
+            // ubicación (línea/columna), que no llevan contenido.
+            log.debug("Login con JSON ilegible en el filtro de cuenta ({}{})",
+                    e.getClass().getSimpleName(), ubicacionDeParseo(e));
             email = null;
         }
         if (email == null || email.isBlank()) {
@@ -177,7 +180,8 @@ public class AccountRateLimitFilter extends OncePerRequestFilter {
     /**
      * Lee el cuerpo hasta {@code MAX_CUERPO_BYTES}; devuelve {@code null} si
      * no se puede leer completo (payload abusivo para un login o stream
-     * roto). El stream no se cierra: lo gestiona el contenedor.
+     * roto) y entonces se responde 400 desde el filtro. El stream no se
+     * cierra: lo gestiona el contenedor.
      */
     private byte[] leerCuerpoAcotado(HttpServletRequest request) {
         try {
@@ -185,9 +189,28 @@ public class AccountRateLimitFilter extends OncePerRequestFilter {
             byte[] leidos = entrada.readNBytes(MAX_CUERPO_BYTES + 1);
             return leidos.length > MAX_CUERPO_BYTES ? null : leidos;
         } catch (IOException e) {
-            log.debug("Login con cuerpo ilegible ({}); se deja pasar al controlador", e.getMessage());
+            // Sólo el TIPO: el mensaje de un IOException de lectura no aporta
+            // diagnóstico (y el cuerpo ya se está descartando). El login NO
+            // llega al controlador: se responde 400 desde el filtro.
+            log.debug("Login con cuerpo ilegible ({}); se responde 400 desde el filtro",
+                    e.getClass().getSimpleName());
             return null;
         }
+    }
+
+    /**
+     * «en línea 3, columna 12» si la excepción trae ubicación de Jackson
+     * ({@link JacksonException}); sólo números, nunca el contenido del
+     * cuerpo. Cadena vacía para cualquier otra excepción.
+     */
+    private static String ubicacionDeParseo(RuntimeException e) {
+        if (e instanceof JacksonException jackson) {
+            TokenStreamLocation donde = jackson.getLocation();
+            if (donde != null && donde.getLineNr() > 0) {
+                return " en línea " + donde.getLineNr() + ", columna " + donde.getColumnNr();
+            }
+        }
+        return "";
     }
 
     private static String tiempoLegible(long segundos) {
