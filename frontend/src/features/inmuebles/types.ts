@@ -1,6 +1,6 @@
 /**
  * DTOs de `GET /api/v1/inmuebles` ajustados EXACTOS a `docs/openapi/openapi.yaml`
- * (`InmuebleSummary`, `InmuebleResponse`, `InmueblePage`).
+ * (`InmuebleSummary`, `InmuebleResponse`, `CursorPage`).
  *
  * Sólo tipos: la lógica de consulta vive en `filtros.ts` y las llamadas en `api.ts`.
  */
@@ -18,8 +18,8 @@ export type TipoInmueble =
   | "LOCAL"
   | "TERRENO";
 
-/** Orden por precio admitido por el endpoint (`sort`). */
-export type OrdenPrecio = "precio_asc" | "precio_desc";
+/** Orden del listado admitido por el endpoint (`sort`, formato `campo,direccion`). */
+export type OrdenPrecio = "precio,asc" | "precio,desc";
 
 /** Tipo de media de un inmueble: fotografía de la galería o vídeo del tour. */
 export type TipoMedia = "FOTO" | "VIDEO";
@@ -86,11 +86,19 @@ export type InmuebleDetalle = Readonly<{
   media: readonly MediaInmueble[];
 }>;
 
-/** `InmueblePage`: página paginada por cursor. */
+/** `CursorPage` (envelope del listado): página paginada por cursor. */
 export type PaginaInmuebles = Readonly<{
   content: readonly InmuebleResumen[];
+  /** Índice de la página actual, empezando en 0 (issue #19). */
+  page: number;
+  /**
+   * Total de filas del filtro. `null` en las páginas > 1 (el backend sólo
+   * paga el COUNT en la primera) — de ahí el `| null`.
+   */
+  totalElements: number | null;
+  /** `ceil(totalElements / limit)`; null cuando no se conoce el total. */
+  totalPages: number | null;
   nextCursor: string | null;
-  totalElements: number;
 }>;
 
 /**

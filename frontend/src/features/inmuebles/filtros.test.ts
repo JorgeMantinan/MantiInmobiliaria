@@ -65,10 +65,10 @@ describe('construirQueryInmuebles', () => {
 
   it('serializa_el_resto_de_filtros_con_limit_y_cursor', () => {
     const query = construirQueryInmuebles(
-      { estado: 'VENTA', destacado: true, sort: 'precio_asc' },
+      { estado: 'VENTA', destacado: true, sort: 'precio,asc' },
       { cursor: 'abc', limit: 20 },
     );
-    expect(query).toBe('?estado=VENTA&destacado=true&sort=precio_asc&cursor=abc&limit=20');
+    expect(query).toBe('?estado=VENTA&destacado=true&sort=precio%2Casc&cursor=abc&limit=20');
   });
 });
 

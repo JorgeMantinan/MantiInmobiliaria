@@ -105,8 +105,8 @@ export function BarraFiltros({ filtros, onAplicar, onLimpiar }: BarraFiltrosProp
             className={CLASE_CAMPO}
           >
             <option value="">Más recientes</option>
-            <option value="precio_asc">Precio: de menor a mayor</option>
-            <option value="precio_desc">Precio: de mayor a menor</option>
+            <option value="precio,asc">Precio: de menor a mayor</option>
+            <option value="precio,desc">Precio: de mayor a menor</option>
           </select>
         </CampoFiltro>
 

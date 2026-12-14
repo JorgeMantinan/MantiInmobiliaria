@@ -1860,7 +1860,7 @@ Lista inmuebles con filtros y paginación por cursor
 
 ===== Description
 
-Orden por defecto `created_at DESC, id DESC` (o `sort=precio_asc|precio_desc`). La paginación es keyset: pase `nextCursor` como `cursor` para la página siguiente. `limit` se acota a 1..50 (20 por defecto).
+Envelope `{content, page, totalElements, totalPages, nextCursor}`. Orden por defecto `created_at DESC, id DESC`; con `sort` el formato es `campo,direccion` (`precio,asc`, `precio,desc`, `createdAt,asc`, `createdAt,desc`). Se toleran todavía los alias obsoletos `precio_asc`/`precio_desc` de la v1.3.0 (retirada prevista en v1.4.0). La paginación es keyset: pase `nextCursor` como `cursor` para la página siguiente; `page` es el índice (0-based) de la página devuelta. `totalElements`/`totalPages` sólo viajan en la primera página. `limit` se acota a 1..50 (20 por defecto).
 
 
 // markup not found, no include::{specDir}api/v1/inmuebles/GET/spec.adoc[opts=optional]
@@ -1928,7 +1928,7 @@ Orden por defecto `created_at DESC, id DESC` (o `sort=precio_asc|precio_desc`). 
 | 
 
 | sort
-| Orden: precio_asc o precio_desc (por defecto, más recientes) 
+| Orden en formato &#x60;campo,direccion&#x60;: precio,asc \| precio,desc \| createdAt,asc \| createdAt,desc (por defecto, created_at desc). OBSOLETO desde la v1.3.0: &#x60;precio_asc&#x60; y &#x60;precio_desc&#x60; se siguen admitiendo como alias y se retirarán en v1.4.0 
 | -
 | null
 | 
@@ -1944,7 +1944,7 @@ Orden por defecto `created_at DESC, id DESC` (o `sort=precio_asc|precio_desc`). 
 
 ===== Return Type
 
-<<InmueblePage>>
+<<CursorPageInmuebleSummary>>
 
 
 ===== Content Type
@@ -1961,16 +1961,16 @@ Orden por defecto `created_at DESC, id DESC` (o `sort=precio_asc|precio_desc`). 
 
 | 200
 | Página de inmuebles (cabecera &#x60;ETag&#x60; débil para revalidación)
-|  <<InmueblePage>>
+|  <<CursorPageInmuebleSummary>>
 
 
 | 304
 | El cliente envió &#x60;If-None-Match&#x60; y el body no cambió (sin cuerpo)
-|  <<InmueblePage>>
+|  <<CursorPageInmuebleSummary>>
 
 
 | 400
-| Cursor, sort, rango de filtros (precioMin&gt;precioMax, precios negativos, habitacionesMin&lt;0) o valor de parámetro no admitido (p. ej. estado&#x3D;XYZ, limit&#x3D;abc): ProblemDetail con errors:[{field, message}]
+| Cursor, sort (formato &#x60;campo,direccion&#x60; distinto de los valores admitidos), rango de filtros (precioMin&gt;precioMax, precios negativos, habitacionesMin&lt;0) o valor de parámetro no admitido (p. ej. estado&#x3D;XYZ, limit&#x3D;abc): ProblemDetail con errors:[{field, message}]
 |  <<ProblemDetail>>
 
 
@@ -2900,7 +2900,7 @@ Alta anónima de una petición de trabajo (municipio, descripción y 1..8 gremio
 | Clave opcional de idempotencia (entre 16 y 64 caracteres, sin espacios en blanco): la misma clave devuelve la respuesta original en vez de duplicar la solicitud 
 | -
 | null
-| /\\S{16,64}/
+| /\S{16,64}/
 
 |===
 
@@ -3103,7 +3103,7 @@ Inmuebles ACTIVOS que el usuario todavía no ha swipeado (LIKE ni NOPE), orden `
 
 ===== Return Type
 
-<<SwipePage>>
+<<CursorPageInmuebleSummary>>
 
 
 ===== Content Type
@@ -3120,7 +3120,7 @@ Inmuebles ACTIVOS que el usuario todavía no ha swipeado (LIKE ni NOPE), orden `
 
 | 200
 | Página del deck
-|  <<SwipePage>>
+|  <<CursorPageInmuebleSummary>>
 
 
 | 400
@@ -3299,7 +3299,7 @@ Swipes con decisión LIKE, orden `swipe creado_en DESC, id DESC`. Paginación ke
 
 ===== Return Type
 
-<<SwipePage>>
+<<CursorPageInmuebleSummary>>
 
 
 ===== Content Type
@@ -3316,7 +3316,7 @@ Swipes con decisión LIKE, orden `swipe creado_en DESC, id DESC`. Paginación ke
 
 | 200
 | Página de favoritos
-|  <<SwipePage>>
+|  <<CursorPageInmuebleSummary>>
 
 
 | 400
@@ -3887,6 +3887,56 @@ Sesión emitida: access token en body + refresh token en cookie httpOnly
 
 
 
+[#CursorPageInmuebleSummary]
+=== _CursorPageInmuebleSummary_ 
+
+Página de un listado paginado
+
+
+[.fields-CursorPageInmuebleSummary]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| content
+| 
+| 
+|   List   of <<InmuebleSummary>>
+| Filas de la página
+|     
+
+| page
+| 
+| 
+|   Integer  
+| Índice de la página actual, empezando en 0
+| int32    
+
+| totalElements
+| 
+| 
+|   Long  
+| Total de filas que cumplen el filtro (sólo la primera página de los listados por cursor)
+| int64    
+
+| totalPages
+| 
+| 
+|   Long  
+| Total de páginas (sólo cuando se conoce totalElements)
+| int64    
+
+| nextCursor
+| 
+| 
+|   String  
+| Cursor opaco para la página siguiente; null si no hay más páginas
+|     
+
+|===
+
+
+
 [#GremioResponse]
 === _GremioResponse_ 
 
@@ -3911,42 +3961,6 @@ Sesión emitida: access token en body + refresh token en cookie httpOnly
 |   String  
 | 
 |     
-
-|===
-
-
-
-[#InmueblePage]
-=== _InmueblePage_ 
-
-Página del listado de inmuebles paginada por cursor
-
-
-[.fields-InmueblePage]
-[cols="2,1,1,2,4,1"]
-|===
-| Field Name| Required| Nullable | Type| Description | Format
-
-| content
-| 
-| 
-|   List   of <<InmuebleSummary>>
-| Filas de la página
-|     
-
-| nextCursor
-| 
-| 
-|   String  
-| Cursor opaco para la página siguiente; null si no hay más
-|     
-
-| totalElements
-| 
-| 
-|   Long  
-| Total de inmuebles que cumplen el filtro (sólo primera página)
-| int64    
 
 |===
 
@@ -5167,42 +5181,6 @@ Datos de registro de un usuario
 |   Date  
 | 
 | date-time    
-
-|===
-
-
-
-[#SwipePage]
-=== _SwipePage_ 
-
-Página del deck o de favoritos, paginada por cursor
-
-
-[.fields-SwipePage]
-[cols="2,1,1,2,4,1"]
-|===
-| Field Name| Required| Nullable | Type| Description | Format
-
-| content
-| 
-| 
-|   List   of <<InmuebleSummary>>
-| Filas de la página
-|     
-
-| nextCursor
-| 
-| 
-|   String  
-| Cursor opaco para la página siguiente; null si no hay más
-|     
-
-| totalElements
-| 
-| 
-|   Long  
-| Total de filas del listado (sólo primera página)
-| int64    
 
 |===
 

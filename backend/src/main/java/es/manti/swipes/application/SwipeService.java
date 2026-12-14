@@ -204,13 +204,18 @@ public class SwipeService {
         List<InmuebleSwipeResumen> contenido = hayMasPaginas
                 ? List.copyOf(candidatas.subList(0, limite))
                 : candidatas;
+        int pagina = ultima == null ? 0 : ultima.pagina();
         String cursorSiguiente = hayMasPaginas
                 ? new SwipeCursor(ambito, contenido.getLast().cursorCreadoEn(),
-                        contenido.getLast().cursorId()).codificar()
+                        contenido.getLast().cursorId(), pagina + 1).codificar()
                 : null;
         Long totalElements = ultima == null ? conteo.get() : null;
-        log.debug("Página de {}: {} filas, hayMas={}", ambito, contenido.size(), hayMasPaginas);
-        return new ListadoSwipe(contenido, cursorSiguiente, totalElements);
+        Long totalPaginas = totalElements == null
+                ? null
+                : (totalElements + limite - 1) / limite;
+        log.debug("Página de {}: {} filas, página {}, hayMas={}",
+                ambito, contenido.size(), pagina, hayMasPaginas);
+        return new ListadoSwipe(contenido, pagina, cursorSiguiente, totalElements, totalPaginas);
     }
 
     /**

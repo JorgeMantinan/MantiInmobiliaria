@@ -65,7 +65,13 @@ function vivienda(id: number, titulo: string): InmuebleResumen {
 }
 
 function pagina(content: readonly InmuebleResumen[], nextCursor: string | null): PaginaSwipes {
-  return { content, nextCursor };
+  return {
+    content,
+    page: 0,
+    totalElements: content.length,
+    totalPages: content.length > 0 ? 1 : 0,
+    nextCursor,
+  };
 }
 
 /**

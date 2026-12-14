@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Repositorio JPA de {@code inmuebles}. SEIS queries de listado — tres órdenes
+ * Repositorio JPA de {@code inmuebles}. OCHO queries de listado — cuatro órdenes
  * × (sin cursor | con cursor) — por dos motivos medidos con EXPLAIN ANALYZE:
  *
  * <ol>
@@ -102,7 +102,42 @@ public interface InmuebleJpaRepository extends JpaRepository<Inmueble, Long> {
             Pageable pageable);
 
     // ------------------------------------------------------------------
-    // sort=precio_asc
+    // sort=createdAt,asc (issue #19 — sort en formato campo,direccion)
+    // ------------------------------------------------------------------
+
+    @Query(RESUMEN + FILTROS + """
+            ORDER BY i.createdAt ASC, i.id ASC
+            """)
+    List<InmuebleResumen> listarPorCreadoAsc(
+            @Param("estado") EstadoInmueble estado,
+            @Param("tipo") TipoInmueble tipo,
+            @Param("municipioPatron") String municipioPatron,
+            @Param("precioMin") BigDecimal precioMin,
+            @Param("precioMax") BigDecimal precioMax,
+            @Param("habitacionesMin") Short habitacionesMin,
+            @Param("destacado") Boolean destacado,
+            Pageable pageable);
+
+    /** Keyset: {@code (created_at, id) >= (?, ?)} expresado como rango + desempate. */
+    @Query(RESUMEN + FILTROS + """
+            AND i.createdAt >= :cursorCreadoEn
+            AND (i.createdAt > :cursorCreadoEn OR i.id > :cursorId)
+            ORDER BY i.createdAt ASC, i.id ASC
+            """)
+    List<InmuebleResumen> listarPorCreadoAscConCursor(
+            @Param("estado") EstadoInmueble estado,
+            @Param("tipo") TipoInmueble tipo,
+            @Param("municipioPatron") String municipioPatron,
+            @Param("precioMin") BigDecimal precioMin,
+            @Param("precioMax") BigDecimal precioMax,
+            @Param("habitacionesMin") Short habitacionesMin,
+            @Param("destacado") Boolean destacado,
+            @Param("cursorCreadoEn") Instant cursorCreadoEn,
+            @Param("cursorId") Long cursorId,
+            Pageable pageable);
+
+    // ------------------------------------------------------------------
+    // sort=precio,asc (issue #19 — sort en formato campo,direccion)
     // ------------------------------------------------------------------
 
     @Query(RESUMEN + FILTROS + """
@@ -137,7 +172,7 @@ public interface InmuebleJpaRepository extends JpaRepository<Inmueble, Long> {
             Pageable pageable);
 
     // ------------------------------------------------------------------
-    // sort=precio_desc
+    // sort=precio,desc (issue #19 — sort en formato campo,direccion)
     // ------------------------------------------------------------------
 
     @Query(RESUMEN + FILTROS + """

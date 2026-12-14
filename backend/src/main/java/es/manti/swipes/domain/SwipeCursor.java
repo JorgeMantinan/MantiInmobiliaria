@@ -7,19 +7,32 @@ import java.util.Base64;
 /**
  * Cursor opaco de la paginación keyset (nunca offset en deck ni favoritos).
  *
- * <p>Formato: {@code Base64url(ÁMBITO|valor|id)} donde {@code valor} es el
- * instante ISO-8601 de la clave de orden y {@code id} el desempate. El ámbito
- * viaja DENTRO del cursor para rechazar con 400 un cursor emitido para el otro
+ * <p>Formato: {@code Base64url(ÁMBITO|valor|id|pagina)} donde {@code valor} es el
+ * instante ISO-8601 de la clave de orden y {@code id} el desempate; {@code pagina}
+ * es el índice (0-based) de la página que traerá este cursor, que el envelope
+ * {@code CursorPage.page} devuelve al cliente (issue #19). El ámbito viaja
+ * DENTRO del cursor para rechazar con 400 un cursor emitido para el otro
  * listado (mismo patrón que el campo {@code ORDEN} de
  * {@code es.manti.inmuebles.domain.InmuebleCursor}): sin esa marca, un cursor
  * de deck usado en favoritos devolvería páginas corruptas en vez de un error.</p>
+ *
+ * <p>Los cursors emitidos antes de la issue #19 (sin segmento {@code pagina})
+ * se rechazan con 400: el formato del cursor es opaco y el contrato de la API
+ * aún no estaba congelado.</p>
+ *
+ * <p>El segmento {@code pagina} es SÓLO INFORMATIVO para el envelope: viaja en
+ * base64url sin firmar y el predicado keyset se construye únicamente con
+ * {@code valor|id} (más el ámbito, que también se valida al decodificar) —
+ * manipularlo sólo cambiaría el número de página que se reporta al cliente,
+ * nunca las filas devueltas.</p>
  *
  * @param ambito   listado que emitió el cursor (de coincidir con el actual)
  * @param creadoEn clave temporal: {@code created_at} del inmueble (deck) o
  *                 {@code creado_en} del swipe (favoritos)
  * @param id       desempate: id del inmueble (deck) o id del swipe (favoritos)
+ * @param pagina   índice de la página que traerá este cursor (>= 1)
  */
-public record SwipeCursor(Ambito ambito, Instant creadoEn, Long id) {
+public record SwipeCursor(Ambito ambito, Instant creadoEn, Long id, int pagina) {
 
     private static final String SEPARADOR = "|";
 
@@ -32,7 +45,8 @@ public record SwipeCursor(Ambito ambito, Instant creadoEn, Long id) {
     }
 
     public String codificar() {
-        String bruto = String.join(SEPARADOR, ambito.name(), creadoEn.toString(), String.valueOf(id));
+        String bruto = String.join(SEPARADOR, ambito.name(), creadoEn.toString(),
+                String.valueOf(id), String.valueOf(pagina));
         return Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(bruto.getBytes(StandardCharsets.UTF_8));
     }
@@ -42,9 +56,11 @@ public record SwipeCursor(Ambito ambito, Instant creadoEn, Long id) {
      *
      * @param base64      cursor opaco del cliente
      * @param ambitoActual listado pedido en ESTA petición
-     * @throws CursorInvalidoException si no es base64, no tiene el formato, el
-     *                                 instante o el id no son parseables, o el
-     *                                 ámbito no coincide con el pedido
+     * @throws CursorInvalidoException si no es base64, no tiene el formato (los
+     *                                 cursors previos a la issue #19 sólo tienen
+     *                                 3 segmentos), el instante o el id no son
+     *                                 parseables, o el ámbito no coincide con el
+     *                                 pedido
      */
     public static SwipeCursor decodificar(String base64, Ambito ambitoActual) {
         String bruto;
@@ -54,7 +70,7 @@ public record SwipeCursor(Ambito ambito, Instant creadoEn, Long id) {
             throw new CursorInvalidoException();
         }
         String[] partes = bruto.split("\\" + SEPARADOR, -1);
-        if (partes.length != 3) {
+        if (partes.length != 4) {
             throw new CursorInvalidoException();
         }
         Ambito ambito;
@@ -69,10 +85,11 @@ public record SwipeCursor(Ambito ambito, Instant creadoEn, Long id) {
         try {
             Instant creadoEn = Instant.parse(partes[1]);
             Long id = Long.valueOf(partes[2]);
-            if (id <= 0) {
+            int pagina = Integer.parseInt(partes[3]);
+            if (id <= 0 || pagina < 1) {
                 throw new CursorInvalidoException();
             }
-            return new SwipeCursor(ambito, creadoEn, id);
+            return new SwipeCursor(ambito, creadoEn, id, pagina);
         } catch (NumberFormatException | java.time.format.DateTimeParseException e) {
             throw new CursorInvalidoException();
         }

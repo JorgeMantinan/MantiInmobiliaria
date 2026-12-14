@@ -17,7 +17,7 @@ class InmuebleCursorTest {
 
     @Test
     void codificarYDecodificar_ordenCreadoDesc_devuelveElMismoCursor() {
-        InmuebleCursor original = new InmuebleCursor(InmuebleOrden.CREADO_DESC, CREADO, null, 42L);
+        InmuebleCursor original = new InmuebleCursor(InmuebleOrden.CREADO_DESC, CREADO, null, 42L, 2);
 
         InmuebleCursor decodificado = InmuebleCursor.decodificar(original.codificar(), InmuebleOrden.CREADO_DESC);
 
@@ -28,7 +28,8 @@ class InmuebleCursorTest {
 
     @Test
     void codificarYDecodificar_ordenPrecioAsc_devuelveElMismoCursor() {
-        InmuebleCursor original = new InmuebleCursor(InmuebleOrden.PRECIO_ASC, null, new BigDecimal("245000.50"), 7L);
+        InmuebleCursor original = new InmuebleCursor(InmuebleOrden.PRECIO_ASC, null,
+                new BigDecimal("245000.50"), 7L, 1);
 
         InmuebleCursor decodificado = InmuebleCursor.decodificar(original.codificar(), InmuebleOrden.PRECIO_ASC);
 
@@ -43,7 +44,8 @@ class InmuebleCursorTest {
 
     @Test
     void decodificar_cursorEmitidoOtroOrden_lanzaCursorInvalido() {
-        String cursorDePrecio = new InmuebleCursor(InmuebleOrden.PRECIO_DESC, null, BigDecimal.TEN, 3L).codificar();
+        String cursorDePrecio = new InmuebleCursor(InmuebleOrden.PRECIO_DESC, null, BigDecimal.TEN, 3L, 1)
+                .codificar();
 
         assertThatThrownBy(() -> InmuebleCursor.decodificar(cursorDePrecio, InmuebleOrden.CREADO_DESC))
                 .isInstanceOf(CursorInvalidoException.class);
@@ -58,35 +60,57 @@ class InmuebleCursorTest {
     @Test
     void decodificar_ordenDesconocido_lanzaCursorInvalido() {
         assertThatThrownBy(() -> InmuebleCursor.decodificar(
-                cursor("VIEJO|2026-09-01T10:00:00Z|5"), InmuebleOrden.CREADO_DESC))
+                cursor("VIEJO|2026-09-01T10:00:00Z|5|2"), InmuebleOrden.CREADO_DESC))
                 .isInstanceOf(CursorInvalidoException.class);
     }
 
     @Test
     void decodificar_fechaNoValida_lanzaCursorInvalido() {
         assertThatThrownBy(() -> InmuebleCursor.decodificar(
-                cursor("CREADO_DESC|ayer|5"), InmuebleOrden.CREADO_DESC))
+                cursor("CREADO_DESC|ayer|5|2"), InmuebleOrden.CREADO_DESC))
                 .isInstanceOf(CursorInvalidoException.class);
     }
 
     @Test
     void decodificar_precioNoNumerico_lanzaCursorInvalido() {
         assertThatThrownBy(() -> InmuebleCursor.decodificar(
-                cursor("PRECIO_ASC|gratis|5"), InmuebleOrden.PRECIO_ASC))
+                cursor("PRECIO_ASC|gratis|5|2"), InmuebleOrden.PRECIO_ASC))
                 .isInstanceOf(CursorInvalidoException.class);
     }
 
     @Test
     void decodificar_idNoNumerico_lanzaCursorInvalido() {
         assertThatThrownBy(() -> InmuebleCursor.decodificar(
-                cursor("CREADO_DESC|2026-09-01T10:00:00Z|abc"), InmuebleOrden.CREADO_DESC))
+                cursor("CREADO_DESC|2026-09-01T10:00:00Z|abc|2"), InmuebleOrden.CREADO_DESC))
                 .isInstanceOf(CursorInvalidoException.class);
     }
 
     @Test
     void decodificar_idNoPositivo_lanzaCursorInvalido() {
         assertThatThrownBy(() -> InmuebleCursor.decodificar(
-                cursor("CREADO_DESC|2026-09-01T10:00:00Z|0"), InmuebleOrden.CREADO_DESC))
+                cursor("CREADO_DESC|2026-09-01T10:00:00Z|0|2"), InmuebleOrden.CREADO_DESC))
+                .isInstanceOf(CursorInvalidoException.class);
+    }
+
+    @Test
+    void decodificar_cursorSinSegmentoDePagina_lanzaCursorInvalido() {
+        // Cursors emitidos antes de la issue #19: 3 segmentos, sin página.
+        assertThatThrownBy(() -> InmuebleCursor.decodificar(
+                cursor("CREADO_DESC|2026-09-01T10:00:00Z|5"), InmuebleOrden.CREADO_DESC))
+                .isInstanceOf(CursorInvalidoException.class);
+    }
+
+    @Test
+    void decodificar_paginaNoNumerica_lanzaCursorInvalido() {
+        assertThatThrownBy(() -> InmuebleCursor.decodificar(
+                cursor("CREADO_DESC|2026-09-01T10:00:00Z|5|x"), InmuebleOrden.CREADO_DESC))
+                .isInstanceOf(CursorInvalidoException.class);
+    }
+
+    @Test
+    void decodificar_paginaNoPositiva_lanzaCursorInvalido() {
+        assertThatThrownBy(() -> InmuebleCursor.decodificar(
+                cursor("CREADO_DESC|2026-09-01T10:00:00Z|5|0"), InmuebleOrden.CREADO_DESC))
                 .isInstanceOf(CursorInvalidoException.class);
     }
 

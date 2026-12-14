@@ -55,7 +55,13 @@ function resumen(id: number, titulo: string): InmuebleResumen {
 }
 
 function pagina(content: readonly InmuebleResumen[]): PaginaInmuebles {
-  return { content, nextCursor: null, totalElements: content.length };
+  return {
+    content,
+    page: 0,
+    nextCursor: null,
+    totalElements: content.length,
+    totalPages: content.length > 0 ? 1 : 0,
+  };
 }
 
 const searchParams = (params: Record<string, string>) => ({

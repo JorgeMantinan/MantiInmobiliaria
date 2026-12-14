@@ -86,7 +86,7 @@ class SwipeRepositoryTest {
         List<InmuebleSwipeResumen> pagina1 = repository.deck(usuario, null, 3);
         InmuebleSwipeResumen ultima1 = pagina1.get(pagina1.size() - 1);
         List<InmuebleSwipeResumen> pagina2 = repository.deck(usuario,
-                new SwipeCursor(Ambito.DECK, ultima1.cursorCreadoEn(), ultima1.cursorId()), 3);
+                new SwipeCursor(Ambito.DECK, ultima1.cursorCreadoEn(), ultima1.cursorId(), 1), 3);
 
         assertThat(pagina1).hasSize(3);
         assertThat(pagina2).isNotEmpty();
@@ -154,7 +154,7 @@ class SwipeRepositoryTest {
         List<InmuebleSwipeResumen> pagina1 = repository.favoritos(usuario, null, 2);
         InmuebleSwipeResumen ultima1 = pagina1.get(pagina1.size() - 1);
         List<InmuebleSwipeResumen> pagina2 = repository.favoritos(usuario,
-                new SwipeCursor(Ambito.FAVORITOS, ultima1.cursorCreadoEn(), ultima1.cursorId()), 10);
+                new SwipeCursor(Ambito.FAVORITOS, ultima1.cursorCreadoEn(), ultima1.cursorId(), 1), 10);
 
         assertThat(pagina1).extracting(InmuebleSwipeResumen::id)
                 .containsExactly(creados.get(4), creados.get(3));

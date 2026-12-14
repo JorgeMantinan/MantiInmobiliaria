@@ -110,7 +110,9 @@ class InmuebleApiTest {
                         .param("limit", "2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.page").value(0))
                 .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2))
                 .andExpect(jsonPath("$.nextCursor").isString())
                 .andReturn().getResponse().getContentAsString();
 
@@ -127,20 +129,28 @@ class InmuebleApiTest {
         String pagina1 = pagina(municipio, null, "3");
         List<Long> ids = new ArrayList<>(idsDe(pagina1));
         assertThat(ids).hasSize(3);
+        // El envelope expone el índice de página (issue #19): 0 en la primera.
+        assertThat(((Number) JsonPath.read(pagina1, "$.page")).intValue()).isEqualTo(0);
         String cursor1 = (String) JsonPath.read(pagina1, "$.nextCursor");
         assertThat(cursor1).isNotBlank();
         assertThat(((Number) JsonPath.read(pagina1, "$.totalElements")).intValue()).isEqualTo(7);
+        assertThat(((Number) JsonPath.read(pagina1, "$.totalPages")).intValue()).isEqualTo(3);
 
         String pagina2 = pagina(municipio, cursor1, "3");
         ids.addAll(idsDe(pagina2));
+        assertThat(((Number) JsonPath.read(pagina2, "$.page")).intValue()).isEqualTo(1);
         String cursor2 = (String) JsonPath.read(pagina2, "$.nextCursor");
         assertThat(cursor2).isNotBlank();
-        // totalElements sólo en la primera página (sin COUNT por cada salto)
+        // totalElements sólo en la primera página (sin COUNT por cada salto);
+        // totalPages se deriva del total, así que también se apaga.
         Object totalPagina2 = JsonPath.read(pagina2, "$.totalElements");
         assertThat(totalPagina2).isNull();
+        Object paginasPagina2 = JsonPath.read(pagina2, "$.totalPages");
+        assertThat(paginasPagina2).isNull();
 
         String pagina3 = pagina(municipio, cursor2, "3");
         ids.addAll(idsDe(pagina3));
+        assertThat(((Number) JsonPath.read(pagina3, "$.page")).intValue()).isEqualTo(2);
         assertThat((String) JsonPath.read(pagina3, "$.nextCursor")).isNull();
 
         assertThat(ids).hasSize(7).doesNotHaveDuplicates();
@@ -170,7 +180,7 @@ class InmuebleApiTest {
         // Un cursor emitido por fecha no sirve si ahora se pide orden por precio.
         mockMvc.perform(get("/api/v1/inmuebles")
                         .param("municipio", municipio)
-                        .param("sort", "precio_asc")
+                        .param("sort", "precio,asc")
                         .param("cursor", cursorCreado))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Parámetro inválido"));
@@ -180,7 +190,44 @@ class InmuebleApiTest {
     void listado_sortNoAdmitido_devuelve400() throws Exception {
         mockMvc.perform(get("/api/v1/inmuebles").param("sort", "fecha"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.title").value("Parámetro inválido"));
+                .andExpect(jsonPath("$.title").value("Parámetro inválido"))
+                .andExpect(jsonPath("$.errors[0].field").value("sort"));
+    }
+
+    /** Los valores del sort de la v1.3.0 siguen válidos (alias deprecados, issue #19). */
+    @Test
+    void listado_sortLegadoDeV130_devuelve200YOrdenaPorPrecio() throws Exception {
+        String municipio = municipioPrueba();
+        crear(municipio, "it-barato", "150000");
+        crear(municipio, "it-caro", "350000");
+
+        String cuerpo = mockMvc.perform(get("/api/v1/inmuebles")
+                        .param("municipio", municipio)
+                        .param("sort", "precio_asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andReturn().getResponse().getContentAsString();
+
+        List<BigDecimal> precios = preciosDe(cuerpo);
+        assertThat(precios.get(0)).isEqualByComparingTo("150000");
+        assertThat(precios.get(1)).isEqualByComparingTo("350000");
+    }
+
+    @Test
+    void listado_conSortCreatedAtAsc_devuelveLosMasAntiguosPrimero() throws Exception {
+        String municipio = municipioPrueba();
+        crear(municipio, "it-primero", "300000");
+        crear(municipio, "it-segundo", "100000");
+
+        String cuerpo = mockMvc.perform(get("/api/v1/inmuebles")
+                        .param("municipio", municipio)
+                        .param("sort", "createdAt,asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat((String) JsonPath.read(cuerpo, "$.content[0].titulo")).isEqualTo("it-primero");
+        assertThat((String) JsonPath.read(cuerpo, "$.content[1].titulo")).isEqualTo("it-segundo");
     }
 
     @Test
@@ -192,7 +239,7 @@ class InmuebleApiTest {
 
         String cuerpo = mockMvc.perform(get("/api/v1/inmuebles")
                         .param("municipio", municipio)
-                        .param("sort", "precio_desc"))
+                        .param("sort", "precio,desc"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(3)))
                 .andReturn().getResponse().getContentAsString();

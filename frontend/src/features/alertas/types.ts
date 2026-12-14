@@ -40,9 +40,9 @@ export type AlertaCambios = Readonly<{
 }>;
 
 /**
- * `AlertaPage` del backend (follow-up #98): envelope del listado, igual que
- * `InmueblePage`/`SwipePage`. Sin paginación real (techo de 50 por usuario),
- * por eso no hay `nextCursor`.
+ * `AlertaPage` del backend (follow-up #98): envelope del listado, con el mismo
+ * `content` + `totalElements` que `CursorPage`. Sin paginación real (techo de
+ * 50 por usuario), por eso no hay `nextCursor` ni `page`.
  */
 export type AlertaPage = Readonly<{
   content: readonly AlertaBusqueda[];

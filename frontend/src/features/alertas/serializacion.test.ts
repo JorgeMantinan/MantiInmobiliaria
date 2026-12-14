@@ -12,7 +12,7 @@ describe('filtrosParaAlerta', () => {
         precioMax: '250000',
         habitacionesMin: '3',
         destacado: true,
-        sort: 'precio_asc',
+        sort: 'precio,desc',
       }),
     ).toEqual({
       estado: 'VENTA',

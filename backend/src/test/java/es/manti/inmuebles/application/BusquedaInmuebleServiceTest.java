@@ -114,6 +114,9 @@ class BusquedaInmuebleServiceTest {
         ListadoInmuebles resultado = service.listar(comando(null, null, null, null));
 
         assertThat(resultado.totalElements()).isEqualTo(42L);
+        // Issue #19: la primera página es la 0 y totalPages = ceil(42 / 20).
+        assertThat(resultado.pagina()).isZero();
+        assertThat(resultado.totalPaginas()).isEqualTo(3L);
         assertThat(resultado.contenido()).containsExactly(fila);
         verify(conteoCache).contar(any());
         // El puerto ya no cuenta: sólo la caché (que internamente sí lo haría
@@ -127,12 +130,31 @@ class BusquedaInmuebleServiceTest {
         when(repository.listar(any(), any(), any(InmuebleCursor.class), anyInt()))
                 .thenReturn(List.of(fila));
         String cursor = new InmuebleCursor(InmuebleOrden.CREADO_DESC,
-                Instant.parse("2026-01-01T00:00:00Z"), null, 1L).codificar();
+                Instant.parse("2026-01-01T00:00:00Z"), null, 1L, 2).codificar();
 
         ListadoInmuebles resultado = service.listar(comando(null, null, null, cursor));
 
         assertThat(resultado.totalElements()).isNull();
+        // La página la aporta el cursor y los totales sólo viajan en la primera.
+        assertThat(resultado.pagina()).isEqualTo(2);
+        assertThat(resultado.totalPaginas()).isNull();
         verify(conteoCache, never()).contar(any());
+    }
+
+    @Test
+    void listar_conCursorSiguiente_codificaLaPaginaSiguiente() {
+        List<InmuebleResumen> filas = new java.util.ArrayList<>();
+        for (long id = 1; id <= 21; id++) {
+            filas.add(resumen(id));
+        }
+        when(repository.listar(any(), any(), isNull(), anyInt())).thenReturn(filas);
+
+        ListadoInmuebles resultado = service.listar(comando(null, null, null, null));
+
+        assertThat(resultado.cursorSiguiente()).isNotBlank();
+        InmuebleCursor siguiente = InmuebleCursor.decodificar(
+                resultado.cursorSiguiente(), InmuebleOrden.CREADO_DESC);
+        assertThat(siguiente.pagina()).isEqualTo(1);
     }
 
     // ------------------------------------------------------------------
