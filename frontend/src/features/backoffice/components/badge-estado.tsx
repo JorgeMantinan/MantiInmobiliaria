@@ -41,6 +41,19 @@ export function BadgeDestacado() {
   );
 }
 
+/**
+ * Chip "Eliminado" de las filas con soft-delete (issues #21/#79): crema sobre
+ * nogal oscuro para que se lea como estado definitivo sin salirse de la paleta
+ * madera (contraste AA).
+ */
+export function BadgeEliminado() {
+  return (
+    <span className="inline-flex shrink-0 items-center rounded-md border border-acento-hover bg-acento-hover px-2 py-0.5 text-xs font-medium text-superficie">
+      Eliminado
+    </span>
+  );
+}
+
 /** Chips de gremios de una fila (slugs del DTO, ya legibles). */
 export function ChipsGremios({ gremios }: Readonly<{ gremios: readonly string[] }>) {
   if (gremios.length === 0) {

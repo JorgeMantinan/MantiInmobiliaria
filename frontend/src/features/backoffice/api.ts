@@ -4,10 +4,10 @@
  * `profesionales` (`AdminProfesionalController` y `AdminSolicitudController`)
  * e `inmuebles` (`AdminInmuebleController`).
  *
- * El LISTADO de inmuebles reutiliza el endpoint público `GET /api/v1/inmuebles`
- * (`features/inmuebles/api.ts`): no hay página admin de inmuebles y el público
- * filtra siempre los soft-deleted, que es exactamente lo que debe gestionar el
- * backoffice.
+ * El LISTADO de inmuebles usa el endpoint ADMIN `GET /api/v1/admin/inmuebles`
+ * (issues #21 y #79): paginación OFFSET con totales siempre presentes y el
+ * filtro `incluyeEliminados` que hace auditable el soft-delete — algo que el
+ * endpoint público nunca podrá ofrecer porque excluye `eliminado_en`.
  *
  * TODO(issue #19): los GET de admin de profesionales/solicitudes devuelven hoy
  * un ARRAY plano, sin el envelope `{content, page, totalElements, …}` común al
@@ -15,14 +15,17 @@
  * las firmas.
  */
 import { apiFetch } from '@/lib/api';
+import { LIMITE_PAGINA } from '@/features/inmuebles/filtros';
 import type { InmuebleDetalle, MediaInmueble } from '@/features/inmuebles/types';
 import type {
   EstadoModeracion,
   EstadoProfesional,
   EstadoProfesionalRespuesta,
+  FiltrosAdmin,
   InmuebleEnvio,
   MediaEdicion,
   MediaEnvio,
+  PaginaAdminInmuebles,
   ProfesionalAdmin,
   SolicitudAdmin,
 } from './types';
@@ -71,6 +74,28 @@ export function actualizarInmueble(id: number, datos: InmuebleEnvio): Promise<In
 /** `DELETE /api/v1/admin/inmuebles/{id}` — 204 soft-delete; 401/403/404/409. */
 export function eliminarInmueble(id: number): Promise<void> {
   return apiFetch<void>(`${RUTAS.inmuebles}/${id}`, { method: 'DELETE' });
+}
+
+/**
+ * `GET /api/v1/admin/inmuebles` — página OFFSET del listado admin con totales
+ * siempre presentes (issues #21 y #79); 400 (municipio > 120)/401/403.
+ *
+ * `incluyeEliminados` añade las filas borradas lógicamente con su
+ * `eliminadoEn`: sin él sólo se ven los vigentes (como el endpoint público).
+ */
+export function listarInmueblesAdmin(
+  filtros: FiltrosAdmin = {},
+  page = 0,
+  size: number = LIMITE_PAGINA,
+): Promise<PaginaAdminInmuebles> {
+  const params = new URLSearchParams();
+  if (filtros.estado) params.set('estado', filtros.estado);
+  if (filtros.municipio) params.set('municipio', filtros.municipio);
+  if (filtros.destacado !== undefined) params.set('destacado', String(filtros.destacado));
+  if (filtros.incluyeEliminados) params.set('incluyeEliminados', 'true');
+  params.set('page', String(page));
+  params.set('size', String(size));
+  return apiFetch<PaginaAdminInmuebles>(`${RUTAS.inmuebles}?${params.toString()}`);
 }
 
 // ---------------------------------------------------------------------------

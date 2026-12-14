@@ -1851,8 +1851,8 @@ ifdef::internal-generation[]
 endif::internal-generation[]
 
 
-[.listar]
-==== listar
+[.listar1]
+==== listar1
 
 `GET /api/v1/inmuebles`
 
@@ -2331,6 +2331,133 @@ ifdef::internal-generation[]
 ===== Implementation
 
 // markup not found, no include::{specDir}api/v1/admin/inmuebles/\{id\}/DELETE/implementation.adoc[opts=optional]
+
+
+endif::internal-generation[]
+
+
+[.listar]
+==== listar
+
+`GET /api/v1/admin/inmuebles`
+
+Lista inmuebles del backoffice
+
+===== Description
+
+Envelope `CursorPage` (`content, page, totalElements, totalPages, nextCursor`) paginado por OFFSET (`page` 0-based, `size` acotado a 1..100). Por defecto sólo muestra inmuebles vigentes; con `incluyeEliminados=true` incluye también los borrados lógicos con su `eliminadoEn` (auditoría, issues #21 y #79). `totalElements`/`totalPages` viajan SIEMPRE (el COUNT del backoffice es barato) y `nextCursor` es siempre null.
+
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/GET/spec.adoc[opts=optional]
+
+
+
+===== Parameters
+
+
+
+
+
+====== Query Parameters
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| page
+| Índice de página, empezando en 0 (se acota a &gt;&#x3D; 0) 
+| -
+| 0
+| 
+
+| size
+| Tamaño de página, 1..100 (20 por defecto) 
+| -
+| 20
+| 
+
+| incluyeEliminados
+| Incluye también los inmuebles borrados lógicamente, con su &#x60;eliminadoEn&#x60; (auditoría de borrados) 
+| -
+| false
+| 
+
+| estado
+| Estado comercial (VENTA o ALQUILER) 
+| -
+| null
+| 
+
+| municipio
+| Municipio, coincidencia parcial e insensible a mayúsculas (máx. 120) 
+| -
+| null
+| 
+
+| destacado
+| Sólo destacados (true) o sólo no destacados (false) 
+| -
+| null
+| 
+
+|===
+
+
+===== Return Type
+
+<<CursorPageInmuebleAdminSummary>>
+
+
+===== Content Type
+
+* */*
+
+===== Responses
+
+.HTTP Response Codes
+[cols="2,3,1"]
+|===
+| Code | Message | Datatype
+
+
+| 200
+| Página de inmuebles del backoffice
+|  <<CursorPageInmuebleAdminSummary>>
+
+
+| 400
+| &#x60;municipio&#x60; de más de 120 caracteres (Validación fallida con errors[])
+|  <<ProblemDetail>>
+
+
+| 401
+| Sin token
+|  <<ProblemDetail>>
+
+
+| 403
+| Token sin rol ADMIN
+|  <<ProblemDetail>>
+
+|===
+
+===== Samples
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/GET/http-request.adoc[opts=optional]
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/GET/http-response.adoc[opts=optional]
+
+
+
+// file not found, no * wiremock data link :api/v1/admin/inmuebles/GET/GET.json[]
+
+
+ifdef::internal-generation[]
+===== Implementation
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/GET/implementation.adoc[opts=optional]
 
 
 endif::internal-generation[]
@@ -3887,6 +4014,56 @@ Sesión emitida: access token en body + refresh token en cookie httpOnly
 
 
 
+[#CursorPageInmuebleAdminSummary]
+=== _CursorPageInmuebleAdminSummary_ 
+
+Página de un listado paginado
+
+
+[.fields-CursorPageInmuebleAdminSummary]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| content
+| 
+| 
+|   List   of <<InmuebleAdminSummary>>
+| Filas de la página
+|     
+
+| page
+| 
+| 
+|   Integer  
+| Índice de la página actual, empezando en 0
+| int32    
+
+| totalElements
+| 
+| 
+|   Long  
+| Total de filas que cumplen el filtro (sólo la primera página de los listados por cursor)
+| int64    
+
+| totalPages
+| 
+| 
+|   Long  
+| Total de páginas (sólo cuando se conoce totalElements)
+| int64    
+
+| nextCursor
+| 
+| 
+|   String  
+| Cursor opaco para la página siguiente; null si no hay más páginas
+|     
+
+|===
+
+
+
 [#CursorPageInmuebleSummary]
 === _CursorPageInmuebleSummary_ 
 
@@ -3961,6 +4138,140 @@ Página de un listado paginado
 |   String  
 | 
 |     
+
+|===
+
+
+
+[#InmuebleAdminSummary]
+=== _InmuebleAdminSummary_ 
+
+Resumen de un inmueble para el backoffice (incluye la fecha de borrado lógico si lo tiene)
+
+
+[.fields-InmuebleAdminSummary]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| id
+| 
+| 
+|   Long  
+| Identificador
+| int64    
+
+| titulo
+| 
+| 
+|   String  
+| Título del anuncio
+|     
+
+| precio
+| 
+| 
+|   BigDecimal  
+| Precio en euros
+|     
+
+| tipo
+| 
+| 
+|  <<String>>  
+| Tipo de inmueble
+|  _Enum:_ PISO, CASA, ATICO, DUPLEX, ESTUDIO, LOCAL, TERRENO,  
+
+| estado
+| 
+| 
+|  <<String>>  
+| Estado comercial
+|  _Enum:_ VENTA, ALQUILER,  
+
+| superficieM2
+| 
+| 
+|   Integer  
+| Superficie en m²
+| int32    
+
+| habitaciones
+| 
+| 
+|   Integer  
+| Habitaciones
+| int32    
+
+| banios
+| 
+| 
+|   Integer  
+| Baños
+| int32    
+
+| municipio
+| 
+| 
+|   String  
+| Municipio
+|     
+
+| provincia
+| 
+| 
+|   String  
+| Provincia
+|     
+
+| imagenUrl
+| 
+| 
+|   String  
+| Imagen principal (URL https o ruta /media/ en dev)
+|     
+
+| destacado
+| 
+| 
+|   Boolean  
+| Destacado en la portada
+|     
+
+| totalFotos
+| 
+| 
+|   Integer  
+| Nº de elementos de la galería; 0 si no tiene galería
+| int32    
+
+| lat
+| 
+| 
+|   Double  
+| Latitud WGS84
+| double    
+
+| lng
+| 
+| 
+|   Double  
+| Longitud WGS84
+| double    
+
+| createdAt
+| 
+| 
+|   Date  
+| Fecha de alta (ISO-8601)
+| date-time    
+
+| eliminadoEn
+| 
+| 
+|   Date  
+| Fecha del borrado lógico (soft-delete); null si sigue vigente. Sólo lo devuelve el listado del backoffice
+| date-time    
 
 |===
 

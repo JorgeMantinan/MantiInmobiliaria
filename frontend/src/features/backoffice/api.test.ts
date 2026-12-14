@@ -7,6 +7,7 @@ import {
   crearInmueble,
   eliminarInmueble,
   eliminarMedia,
+  listarInmueblesAdmin,
   listarProfesionales,
   listarSolicitudes,
   subirMedia,
@@ -29,6 +30,15 @@ const PROFESIONAL: ProfesionalAdmin = {
   gremios: ['fontanero'],
   estado: 'PENDIENTE',
   creadoEn: '2026-10-01T10:00:00Z',
+};
+
+/** Página vacía del envelope `CursorPage` del listado admin. */
+const PAGINA_ADMIN_VACIA = {
+  content: [],
+  page: 0,
+  totalElements: 0,
+  totalPages: 0,
+  nextCursor: null,
 };
 
 const INMUEBLE_ENVIO: InmuebleEnvio = {
@@ -118,6 +128,38 @@ describe('api del backoffice', () => {
     await eliminarInmueble(7);
 
     expect(apiFetch).toHaveBeenCalledWith('/api/v1/admin/inmuebles/7', { method: 'DELETE' });
+  });
+
+  it('listar_inmuebles_admin_pide_la_primera_pagina_del_endpoint_admin', async () => {
+    vi.mocked(apiFetch).mockResolvedValue(PAGINA_ADMIN_VACIA);
+
+    await listarInmueblesAdmin();
+
+    expect(apiFetch).toHaveBeenCalledWith('/api/v1/admin/inmuebles?page=0&size=20');
+  });
+
+  it('listar_inmuebles_admin_serializa_filtros_pagina_y_tamano', async () => {
+    vi.mocked(apiFetch).mockResolvedValue(PAGINA_ADMIN_VACIA);
+
+    await listarInmueblesAdmin(
+      { estado: 'VENTA', municipio: 'Gijón', destacado: true },
+      2,
+      50,
+    );
+
+    expect(apiFetch).toHaveBeenCalledWith(
+      '/api/v1/admin/inmuebles?estado=VENTA&municipio=Gij%C3%B3n&destacado=true&page=2&size=50',
+    );
+  });
+
+  it('listar_inmuebles_admin_con_incluir_eliminados_anaade_el_parametro', async () => {
+    vi.mocked(apiFetch).mockResolvedValue(PAGINA_ADMIN_VACIA);
+
+    await listarInmueblesAdmin({ destacado: false, incluyeEliminados: true });
+
+    expect(apiFetch).toHaveBeenCalledWith(
+      '/api/v1/admin/inmuebles?destacado=false&incluyeEliminados=true&page=0&size=20',
+    );
   });
 
   it('anadir_media_hace_un_post_al_prefijo_con_el_body_del_contrato', async () => {

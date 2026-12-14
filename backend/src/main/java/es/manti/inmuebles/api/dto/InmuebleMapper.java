@@ -1,7 +1,9 @@
 package es.manti.inmuebles.api.dto;
 
+import es.manti.inmuebles.application.ListadoAdminInmuebles;
 import es.manti.inmuebles.application.ListadoInmuebles;
 import es.manti.inmuebles.domain.Inmueble;
+import es.manti.inmuebles.domain.InmuebleAdminResumen;
 import es.manti.inmuebles.domain.InmuebleDatos;
 import es.manti.inmuebles.domain.InmuebleMedia;
 import es.manti.inmuebles.domain.InmuebleResumen;
@@ -29,6 +31,26 @@ public interface InmuebleMapper {
     InmuebleResponse toResponse(Inmueble inmueble, List<InmuebleMedia> media);
 
     MediaResponse toMediaResponse(InmuebleMedia media);
+
+    /**
+     * Fila del listado admin (issues #21 y #79): el resumen público con su
+     * recuento de galería MÁS la fecha de soft-delete.
+     */
+    @Mapping(target = "totalFotos", source = "totalFotos")
+    InmuebleAdminSummary toAdminSummary(InmuebleAdminResumen resumen, int totalFotos);
+
+    /**
+     * Envelope del listado del backoffice: OFFSET (sin cursor), con los totales
+     * SIEMPRE presentes —el COUNT del admin es barato y el auditor lo necesita—
+     * y {@code nextCursor} en null.
+     */
+    default CursorPage<InmuebleAdminSummary> toAdminPage(ListadoAdminInmuebles listado) {
+        List<InmuebleAdminSummary> content = listado.filas().stream()
+                .map(fila -> toAdminSummary(fila, listado.fotos().getOrDefault(fila.id(), 0)))
+                .toList();
+        return new CursorPage<>(content, listado.pagina(), listado.totalElements(),
+                listado.totalPaginas(), null);
+    }
 
     /** Sólo lo que la página trajo: los ids sin galería no están en el mapa. */
     @Mapping(target = "totalFotos", source = "totalFotos")

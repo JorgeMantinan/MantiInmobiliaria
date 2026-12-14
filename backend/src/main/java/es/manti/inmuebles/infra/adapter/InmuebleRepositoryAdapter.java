@@ -2,6 +2,7 @@ package es.manti.inmuebles.infra.adapter;
 
 import es.manti.inmuebles.domain.EstadoInmueble;
 import es.manti.inmuebles.domain.Inmueble;
+import es.manti.inmuebles.domain.InmuebleAdminResumen;
 import es.manti.inmuebles.domain.InmuebleCursor;
 import es.manti.inmuebles.domain.InmuebleFiltros;
 import es.manti.inmuebles.domain.InmuebleOrden;
@@ -85,6 +86,25 @@ public class InmuebleRepositoryAdapter implements InmuebleRepository {
         return jpaRepository.contar(
                 filtros.estado(), filtros.tipo(), PatronMunicipio.de(filtros.municipio()),
                 filtros.precioMin(), filtros.precioMax(), filtros.habitacionesMin(), filtros.destacado());
+    }
+
+    @Override
+    public List<InmuebleAdminResumen> listarAdmin(InmuebleFiltros filtros, boolean incluyeEliminados,
+                                                  int pagina, int tamano) {
+        // OFFSET sólo aquí (listado admin): el feed público nunca lo usa.
+        Pageable paginaOffset = PageRequest.of(pagina, tamano);
+        return jpaRepository.listarAdmin(
+                filtros.estado(), filtros.tipo(), PatronMunicipio.de(filtros.municipio()),
+                filtros.precioMin(), filtros.precioMax(), filtros.habitacionesMin(),
+                filtros.destacado(), incluyeEliminados, paginaOffset);
+    }
+
+    @Override
+    public long contarAdmin(InmuebleFiltros filtros, boolean incluyeEliminados) {
+        return jpaRepository.contarAdmin(
+                filtros.estado(), filtros.tipo(), PatronMunicipio.de(filtros.municipio()),
+                filtros.precioMin(), filtros.precioMax(), filtros.habitacionesMin(),
+                filtros.destacado(), incluyeEliminados);
     }
 
     @Override

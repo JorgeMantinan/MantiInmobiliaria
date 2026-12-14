@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PanelInmuebles } from '@/features/backoffice/components/panel-inmuebles';
-import type { InmuebleResumen } from '@/features/inmuebles/types';
+import type { InmuebleAdminResumen } from '@/features/backoffice/types';
 import { apiFetch } from '@/lib/api';
 
 const navegacion = vi.hoisted(() => ({ replace: vi.fn() }));
@@ -18,7 +18,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
   return { ...real, apiFetch: vi.fn() };
 });
 
-function inmueble(id: number, titulo: string, destacado = false): InmuebleResumen {
+function inmueble(id: number, titulo: string, destacado = false): InmuebleAdminResumen {
   return {
     id,
     titulo,
@@ -36,18 +36,21 @@ function inmueble(id: number, titulo: string, destacado = false): InmuebleResume
     lat: 40.4168,
     lng: -3.7038,
     createdAt: '2026-10-01T10:00:00Z',
+    eliminadoEn: null,
   };
 }
 
-/** Página vacía del envelope del endpoint público. */
+/** Página del envelope `CursorPage` del endpoint ADMIN (issues #21 y #79). */
 function pagina(
-  filas: readonly InmuebleResumen[],
-  extras: { nextCursor?: string | null; totalElements?: number | null } = {},
+  filas: readonly InmuebleAdminResumen[],
+  extras: { page?: number; totalElements?: number; totalPages?: number | null } = {},
 ) {
   return {
     content: filas,
-    nextCursor: extras.nextCursor ?? null,
+    page: extras.page ?? 0,
     totalElements: extras.totalElements ?? filas.length,
+    totalPages: extras.totalPages ?? (filas.length > 0 ? 1 : 0),
+    nextCursor: null,
   };
 }
 
@@ -72,7 +75,7 @@ describe('PanelInmuebles — listado', () => {
 
     render(<PanelInmuebles />);
 
-    expect(apiFetch).toHaveBeenCalledWith('/api/v1/inmuebles?limit=20');
+    expect(apiFetch).toHaveBeenCalledWith('/api/v1/admin/inmuebles?page=0&size=20');
     expect(await screen.findByRole('heading', { name: 'Piso A' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Ático B' })).toBeInTheDocument();
     expect(within(filaDe('Ático B')).getByText('Destacado')).toBeInTheDocument();
@@ -119,7 +122,9 @@ describe('PanelInmuebles — filtros', () => {
     vista.rerender(<PanelInmuebles />);
 
     await waitFor(() =>
-      expect(apiFetch).toHaveBeenLastCalledWith('/api/v1/inmuebles?estado=ALQUILER&limit=20'),
+      expect(apiFetch).toHaveBeenLastCalledWith(
+        '/api/v1/admin/inmuebles?estado=ALQUILER&page=0&size=20',
+      ),
     );
     expect(screen.getByRole('button', { name: 'En alquiler' })).toHaveAttribute(
       'aria-pressed',
@@ -143,19 +148,60 @@ describe('PanelInmuebles — filtros', () => {
     );
   });
 
-  it('al_cambiar_de_pestana_se_preservan_el_municipio_y_el_destacado_vigentes', async () => {
-    url.actual = 'municipio=Gij%C3%B3n&destacado=true';
+  it('el_toggle_de_incluir_eliminados_viaja_en_la_url_y_en_la_llamada', async () => {
+    vi.mocked(apiFetch).mockResolvedValue(pagina([]));
+    const vista = render(<PanelInmuebles />);
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(1));
+
+    await userEvent.click(screen.getByLabelText('Incluir eliminados'));
+    await userEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+
+    expect(navegacion.replace).toHaveBeenCalledWith('/admin/inmuebles?incluyeEliminados=true', {
+      scroll: false,
+    });
+
+    url.actual = 'incluyeEliminados=true';
+    vista.rerender(<PanelInmuebles />);
+
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenLastCalledWith(
+        '/api/v1/admin/inmuebles?incluyeEliminados=true&page=0&size=20',
+      ),
+    );
+    expect(screen.getByLabelText('Incluir eliminados')).toBeChecked();
+  });
+
+  it('al_cambiar_de_pestana_se_preservan_el_municipio_el_destacado_y_los_borrados', async () => {
+    url.actual = 'municipio=Gij%C3%B3n&destacado=true&incluyeEliminados=true';
     vi.mocked(apiFetch).mockResolvedValue(pagina([]));
     render(<PanelInmuebles />);
     await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(1));
 
     await userEvent.click(screen.getByRole('button', { name: 'En alquiler' }));
 
-    // El cambio de pestaña sólo toca `estado`: municipio y destacado siguen.
+    // El cambio de pestaña sólo toca `estado`: el resto de filtros siguen.
     expect(navegacion.replace).toHaveBeenCalledWith(
-      '/admin/inmuebles?estado=ALQUILER&municipio=Gij%C3%B3n&destacado=true',
+      '/admin/inmuebles?estado=ALQUILER&municipio=Gij%C3%B3n&destacado=true&incluyeEliminados=true',
       { scroll: false },
     );
+  });
+});
+
+describe('PanelInmuebles — incluir eliminados (auditoría, issues #21/#79)', () => {
+  it('pinta_la_fila_borrada_con_su_badge_y_sin_acciones', async () => {
+    url.actual = 'incluyeEliminados=true';
+    vi.mocked(apiFetch).mockResolvedValue(
+      pagina([inmueble(1, 'Piso A'), { ...inmueble(2, 'Piso Borrado'), eliminadoEn: '2026-11-02T09:30:00Z' }]),
+    );
+
+    render(<PanelInmuebles />);
+
+    expect(await screen.findByRole('heading', { name: 'Piso Borrado' })).toBeInTheDocument();
+    expect(within(filaDe('Piso Borrado')).getByText('Eliminado')).toBeInTheDocument();
+    expect(within(filaDe('Piso Borrado')).queryByRole('link', { name: 'Editar' })).not.toBeInTheDocument();
+    expect(within(filaDe('Piso Borrado')).queryByRole('button', { name: 'Eliminar' })).not.toBeInTheDocument();
+    // La fila vigente conserva sus acciones.
+    expect(within(filaDe('Piso A')).getByRole('button', { name: 'Eliminar' })).toBeInTheDocument();
   });
 });
 
@@ -203,19 +249,44 @@ describe('PanelInmuebles — borrado optimista', () => {
   });
 });
 
+describe('PanelInmuebles — cargar más (OFFSET)', () => {
+  it('pide_la_pagina_siguiente_del_endpoint_admin_y_quita_el_boton_al_acabar', async () => {
+    vi.mocked(apiFetch)
+      .mockResolvedValueOnce(
+        pagina([inmueble(1, 'Piso A')], { page: 0, totalElements: 3, totalPages: 2 }),
+      )
+      .mockResolvedValueOnce(
+        pagina([inmueble(2, 'Ático B')], { page: 1, totalElements: 3, totalPages: 2 }),
+      );
+
+    render(<PanelInmuebles />);
+    expect(await screen.findByRole('heading', { name: 'Piso A' })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+
+    expect(apiFetch).toHaveBeenLastCalledWith('/api/v1/admin/inmuebles?page=1&size=20');
+    expect(await screen.findByRole('heading', { name: 'Ático B' })).toBeInTheDocument();
+    // No hay más páginas (page 1 de 2): el botón desaparece.
+    expect(screen.queryByRole('button', { name: 'Cargar más' })).not.toBeInTheDocument();
+    expect(screen.getByText('3 inmuebles.')).toBeInTheDocument();
+  });
+});
+
 describe('PanelInmuebles — carrera entre "cargar más" y filtros', () => {
   it('la_respuesta_vieja_del_cargar_mas_no_pisa_la_pagina_de_los_filtros_nuevos', async () => {
     /**
-     * Orden de llamadas: (1) primera página sin filtros con cursor,
-     * (2) "cargar más" con el cursor viejo, (3) primera página de los
-     * filtros nuevos (`?estado=ALQUILER`). Se resuelve PRIMERO la nueva y
-     * DESPUÉS la vieja: sin invalidar la generación en el effect, la vieja
-     * pisaría la página y dejaría el esqueleto (pagina.filtros ≠ filtros).
+     * Orden de llamadas: (1) primera página sin filtros con página siguiente,
+     * (2) "cargar más" de la página 1, (3) primera página de los filtros
+     * nuevos (`?estado=ALQUILER`). Se resuelve PRIMERO la nueva y DESPUÉS la
+     * vieja: sin invalidar la generación en el effect, la vieja pisaría la
+     * página y dejaría el esqueleto (pagina.filtros ≠ filtros actuales).
      */
     let resolverVieja!: (valor: unknown) => void;
     let resolverNueva!: (valor: unknown) => void;
     vi.mocked(apiFetch)
-      .mockResolvedValueOnce(pagina([inmueble(1, 'Piso A')], { nextCursor: 'CURSOR_VIEJO' }))
+      .mockResolvedValueOnce(
+        pagina([inmueble(1, 'Piso A')], { page: 0, totalElements: 5, totalPages: 3 }),
+      )
       .mockImplementationOnce(
         () =>
           new Promise((resolver) => {
@@ -250,13 +321,13 @@ describe('PanelInmuebles — carrera entre "cargar más" y filtros', () => {
 
     // …y DESPUÉS la respuesta VIEJA del "cargar más": debe descartarse.
     await act(async () => {
-      resolverVieja(pagina([inmueble(9, 'Viejo cursor')], { totalElements: 5 }));
+      resolverVieja(pagina([inmueble(9, 'Fila vieja')], { page: 1, totalElements: 5 }));
     });
 
     // Sigue la página de los filtros nuevos: sin filas viejas ni esqueleto
     // infinito (pagina.filtros sigue siendo el de ALQUILER).
     expect(screen.getByRole('heading', { name: 'Piso Alquiler' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Viejo cursor' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Fila vieja' })).not.toBeInTheDocument();
     expect(screen.queryByText('Cargando listado…')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Piso A' })).not.toBeInTheDocument();
   });
