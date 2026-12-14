@@ -13,8 +13,6 @@ tags:
 - name: Alertas
   description: "Alertas de búsqueda del usuario: guardar los filtros del listado y\
     \ recibir aviso de los inmuebles nuevos que encajan"
-- name: Inmuebles (admin)
-  description: "Alta, actualización y borrado de inmuebles (requiere rol ADMIN)"
 - name: Solicitudes (admin)
   description: Listado de solicitudes recibidas (requiere rol ADMIN)
 - name: Mercado (admin)
@@ -25,6 +23,9 @@ tags:
   description: Catálogo público de oficios (sin autenticación)
 - name: Inmuebles
   description: Listado y detalle público de inmuebles (sin autenticación)
+- name: Inmuebles (admin)
+  description: "Listado, alta, actualización y borrado de inmuebles (requiere rol\
+    \ ADMIN)"
 - name: Mercado
   description: "Precios oficiales del mercado por zona (fuente: Ministerio de Vivienda\
     \ y Agenda Urbana)"
@@ -796,6 +797,96 @@ paths:
       security:
       - bearerAuth: []
   /api/v1/admin/inmuebles:
+    get:
+      tags:
+      - Inmuebles (admin)
+      summary: Lista inmuebles del backoffice
+      description: "Envelope `CursorPage` (`content, page, totalElements, totalPages,\
+        \ nextCursor`) paginado por OFFSET (`page` 0-based, `size` acotado a 1..100).\
+        \ Por defecto sólo muestra inmuebles vigentes; con `incluyeEliminados=true`\
+        \ incluye también los borrados lógicos con su `eliminadoEn` (auditoría, issues\
+        \ #21 y #79). `totalElements`/`totalPages` viajan SIEMPRE (el COUNT del backoffice\
+        \ es barato) y `nextCursor` es siempre null."
+      operationId: listar
+      parameters:
+      - name: page
+        in: query
+        description: "Índice de página, empezando en 0 (se acota a >= 0)"
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+        example: 0
+      - name: size
+        in: query
+        description: "Tamaño de página, 1..100 (20 por defecto)"
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+        example: 20
+      - name: incluyeEliminados
+        in: query
+        description: "Incluye también los inmuebles borrados lógicamente, con su `eliminadoEn`\
+          \ (auditoría de borrados)"
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - name: estado
+        in: query
+        description: Estado comercial (VENTA o ALQUILER)
+        required: false
+        schema:
+          type: string
+          enum:
+          - VENTA
+          - ALQUILER
+      - name: municipio
+        in: query
+        description: "Municipio, coincidencia parcial e insensible a mayúsculas (má\
+          x. 120)"
+        required: false
+        schema:
+          type: string
+          maxLength: 120
+          minLength: 0
+      - name: destacado
+        in: query
+        description: Sólo destacados (true) o sólo no destacados (false)
+        required: false
+        schema:
+          type: boolean
+      responses:
+        "200":
+          description: Página de inmuebles del backoffice
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/CursorPageInmuebleAdminSummary"
+        "400":
+          description: "`municipio` de más de 120 caracteres (Validación fallida con\
+            \ errors[])"
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Sin token
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Token sin rol ADMIN
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+      security:
+      - bearerAuth: []
     post:
       tags:
       - Inmuebles (admin)
@@ -1488,13 +1579,11 @@ paths:
       summary: Lista inmuebles con filtros y paginación por cursor
       description: "Envelope `{content, page, totalElements, totalPages, nextCursor}`.\
         \ Orden por defecto `created_at DESC, id DESC`; con `sort` el formato es `campo,direccion`\
-        \ (`precio,asc`, `precio,desc`, `createdAt,asc`, `createdAt,desc`). Se toleran\
-        \ todavía los alias obsoletos `precio_asc`/`precio_desc` de la v1.3.0 (retirada\
-        \ prevista en v1.4.0). La paginación es keyset: pase `nextCursor` como `cursor`\
-        \ para la página siguiente; `page` es el índice (0-based) de la página devuelta.\
-        \ `totalElements`/`totalPages` sólo viajan en la primera página. `limit` se\
-        \ acota a 1..50 (20 por defecto)."
-      operationId: listar
+        \ (`precio,asc`, `precio,desc`, `createdAt,asc`, `createdAt,desc`). La paginació\
+        n es keyset: pase `nextCursor` como `cursor` para la página siguiente; `page`\
+        \ es el índice (0-based) de la página devuelta. `totalElements`/`totalPages`\
+        \ sólo viajan en la primera página. `limit` se acota a 1..50 (20 por defecto)."
+      operationId: listar_1
       parameters:
       - name: estado
         in: query
@@ -1564,9 +1653,7 @@ paths:
       - name: sort
         in: query
         description: "Orden en formato `campo,direccion`: precio,asc | precio,desc\
-          \ | createdAt,asc | createdAt,desc (por defecto, created_at desc). OBSOLETO\
-          \ desde la v1.3.0: `precio_asc` y `precio_desc` se siguen admitiendo como\
-          \ alias y se retirarán en v1.4.0"
+          \ | createdAt,asc | createdAt,desc (por defecto, created_at desc)"
         required: false
         schema:
           type: string
@@ -2883,6 +2970,129 @@ components:
         creadoEn:
           type: string
           format: date-time
+    CursorPageInmuebleAdminSummary:
+      type: object
+      description: Página de un listado paginado
+      properties:
+        content:
+          type: array
+          description: Filas de la página
+          items:
+            $ref: "#/components/schemas/InmuebleAdminSummary"
+        page:
+          type: integer
+          format: int32
+          description: "Índice de la página actual, empezando en 0"
+          example: 0
+        totalElements:
+          type: integer
+          format: int64
+          description: Total de filas que cumplen el filtro (sólo la primera página
+            de los listados por cursor)
+          example: 35
+        totalPages:
+          type: integer
+          format: int64
+          description: Total de páginas (sólo cuando se conoce totalElements)
+          example: 2
+        nextCursor:
+          type: string
+          description: Cursor opaco para la página siguiente; null si no hay más páginas
+          example: Q1JFQURPX0RFU0N8MjAyNi0wOS0wMVQxMDowMDowMFp8M3wx
+    InmuebleAdminSummary:
+      type: object
+      description: Resumen de un inmueble para el backoffice (incluye la fecha de
+        borrado lógico si lo tiene)
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Identificador
+          example: 1
+        titulo:
+          type: string
+          description: Título del anuncio
+          example: Piso céntrico con ascensor
+        precio:
+          type: number
+          description: Precio en euros
+          example: 245000.0
+        tipo:
+          type: string
+          description: Tipo de inmueble
+          enum:
+          - PISO
+          - CASA
+          - ATICO
+          - DUPLEX
+          - ESTUDIO
+          - LOCAL
+          - TERRENO
+          example: PISO
+        estado:
+          type: string
+          description: Estado comercial
+          enum:
+          - VENTA
+          - ALQUILER
+          example: VENTA
+        superficieM2:
+          type: integer
+          format: int32
+          description: Superficie en m²
+          example: 96
+        habitaciones:
+          type: integer
+          format: int32
+          description: Habitaciones
+          example: 3
+        banios:
+          type: integer
+          format: int32
+          description: Baños
+          example: 1
+        municipio:
+          type: string
+          description: Municipio
+          example: Madrid
+        provincia:
+          type: string
+          description: Provincia
+          example: Madrid
+        imagenUrl:
+          type: string
+          description: Imagen principal (URL https o ruta /media/ en dev)
+          example: https://picsum.photos/seed/inm1/800/600
+        destacado:
+          type: boolean
+          description: Destacado en la portada
+          example: false
+        totalFotos:
+          type: integer
+          format: int32
+          description: Nº de elementos de la galería; 0 si no tiene galería
+          example: 12
+        lat:
+          type: number
+          format: double
+          description: Latitud WGS84
+          example: 40.4168
+        lng:
+          type: number
+          format: double
+          description: Longitud WGS84
+          example: -3.7038
+        createdAt:
+          type: string
+          format: date-time
+          description: Fecha de alta (ISO-8601)
+          example: 2026-09-01T10:00:00Z
+        eliminadoEn:
+          type: string
+          format: date-time
+          description: Fecha del borrado lógico (soft-delete); null si sigue vigente.
+            Sólo lo devuelve el listado del backoffice
+          example: 2026-10-01T09:30:00Z
   securitySchemes:
     bearerAuth:
       type: http
