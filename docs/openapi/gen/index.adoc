@@ -1860,7 +1860,7 @@ Lista inmuebles con filtros y paginación por cursor
 
 ===== Description
 
-Envelope `{content, page, totalElements, totalPages, nextCursor}`. Orden por defecto `created_at DESC, id DESC`; con `sort` el formato es `campo,direccion` (`precio,asc`, `precio,desc`, `createdAt,asc`, `createdAt,desc`). La paginación es keyset: pase `nextCursor` como `cursor` para la página siguiente; `page` es el índice (0-based) de la página devuelta. `totalElements`/`totalPages` sólo viajan en la primera página. `limit` se acota a 1..50 (20 por defecto).
+Envelope `{content, page, totalElements, totalPages, nextCursor}`. Orden por defecto `created_at DESC, id DESC`; con `sort` el formato es `campo,direccion` (`precio,asc`, `precio,desc`, `createdAt,asc`, `createdAt,desc`). Se toleran todavía los alias obsoletos `precio_asc`/`precio_desc` de la v1.3.0 (retirada prevista en v1.4.0). La paginación es keyset: pase `nextCursor` como `cursor` para la página siguiente; `page` es el índice (0-based) de la página devuelta. `totalElements`/`totalPages` sólo viajan en la primera página. `limit` se acota a 1..50 (20 por defecto).
 
 
 // markup not found, no include::{specDir}api/v1/inmuebles/GET/spec.adoc[opts=optional]
@@ -1928,7 +1928,7 @@ Envelope `{content, page, totalElements, totalPages, nextCursor}`. Orden por def
 | 
 
 | sort
-| Orden en formato &#x60;campo,direccion&#x60;: precio,asc \| precio,desc \| createdAt,asc \| createdAt,desc (por defecto, created_at desc) 
+| Orden en formato &#x60;campo,direccion&#x60;: precio,asc \| precio,desc \| createdAt,asc \| createdAt,desc (por defecto, created_at desc). OBSOLETO desde la v1.3.0: &#x60;precio_asc&#x60; y &#x60;precio_desc&#x60; se siguen admitiendo como alias y se retirarán en v1.4.0 
 | -
 | null
 | 
