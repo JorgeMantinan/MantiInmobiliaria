@@ -23,4 +23,9 @@ public class SolicitudIdempotenciaRepositoryAdapter implements SolicitudIdempote
     public SolicitudIdempotencia guardar(SolicitudIdempotencia registro) {
         return jpaRepository.save(registro);
     }
+
+    @Override
+    public int purgarAntiguas(int dias) {
+        return jpaRepository.purgarAntiguas(dias);
+    }
 }
