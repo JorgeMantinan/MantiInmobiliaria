@@ -96,17 +96,27 @@ jobs:
           path: backend/target/surefire-reports/
           if-no-files-found: ignore
 
-      # Hallazgo de la review del PR131: el jar de DESPLIGUE debe ser limpio.
+      # Hallazgo de la review del PR131: el jar de DESPLIEGUE debe ser limpio.
       # El job ya ha compilado, asi que este paso es barato (Maven local, sin
-      # red ni BD): re-empaqueta con -Pprod (fuera db/dev/** y sin devtools,
-      # issues #23 y #12) y falla si alguno se cuela en el fat jar.
+      # red ni BD): re-empaqueta con -Pprod, que es lo que excluye db/dev/**
+      # (seeds, issue #23). spring-boot-devtools lo excluye SIEMPRE el pom
+      # (excludeDevtools=true, issue #12), con o sin perfil: el grep es la red
+      # de seguridad que comprueba las dos cosas.
       # Va DESPUES del paso de informes: si los tests fallan, los reports se
       # suben primero y este paso ni se ejecuta.
       - name: Verificar jar de produccion limpio (issues #23 y #12)
         working-directory: backend
         run: |
+          set -o pipefail
           ./mvnw -B -ntp -q -Pprod clean package -DskipTests
-          if jar tf target/*.jar | grep -E 'db/dev|devtools'; then
+          # El listado se vuelca a fichero con control de error: sin eso, si
+          # `jar tf` fallara (p. ej. sin artefacto) el grep no encontraria nada
+          # y el gate aprobaria en vacio (fail-open).
+          if ! jar tf target/*.jar > "$RUNNER_TEMP/jar-entries.txt"; then
+            echo "::error::No se pudo leer el contenido del jar de produccion"
+            exit 1
+          fi
+          if grep -E 'db/dev|devtools' "$RUNNER_TEMP/jar-entries.txt"; then
             echo "::error::El jar de produccion contiene db/dev o spring-boot-devtools"
             exit 1
           fi
