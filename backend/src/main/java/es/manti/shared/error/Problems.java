@@ -1,8 +1,10 @@
 package es.manti.shared.error;
 
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
 import java.util.List;
@@ -18,6 +20,7 @@ import java.util.Map;
  * importe dominio de ningún módulo</b> (regla ArchUnit
  * {@code shared no depende de ..domain..}).</p>
  */
+@Slf4j
 public final class Problems {
 
     /** Mismo prefijo de tipo que usa {@link ProblemResponseWriter} (RFC 9457). */
@@ -38,8 +41,39 @@ public final class Problems {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(status, detail);
         pd.setTitle(title);
         pd.setType(URI.create(PROBLEMS_BASE + typeSlug));
-        pd.setInstance(URI.create(request.getRequestURI()));
+        URI instancia = instanciaSegura(request);
+        if (instancia != null) {
+            pd.setInstance(instancia);
+        }
         return pd;
+    }
+
+    /**
+     * {@code instance} de la RFC 9457 a partir de la ruta cruda de la petición.
+     *
+     * <p>{@code request.getRequestURI()} puede contener caracteres ilegales
+     * para {@link URI#create} — {@code |}, espacios, no-ASCII... — que la
+     * firewall admite (sólo bloquea {@code ;}, {@code //}, {@code ..}...). Si
+     * se dejara {@code URI.create} a secas, el PROPIO manejador de errores
+     * lanzaría {@link IllegalArgumentException} y ocultaría el problema
+     * original tras un 500 sin cuerpo (review PR #4, issue #14).</p>
+     *
+     * <p>Se intenta la ruta tal cual; si no parsea, se percent-codifican los
+     * caracteres reservados. {@code instance} es opcional en RFC 9457, así que
+     * como último recurso se omite en vez de reventar.</p>
+     */
+    private static URI instanciaSegura(HttpServletRequest request) {
+        String ruta = request.getRequestURI();
+        try {
+            return URI.create(ruta);
+        } catch (IllegalArgumentException caracteres) {
+            try {
+                return UriComponentsBuilder.fromPath(ruta).build().encode().toUri();
+            } catch (RuntimeException imposible) {
+                log.debug("No se pudo construir el instance del ProblemDetail para {}", ruta);
+                return null;
+            }
+        }
     }
 
     /** Añade la lista de errores campo/mensaje que espera la API ({@code errors[]}). */
