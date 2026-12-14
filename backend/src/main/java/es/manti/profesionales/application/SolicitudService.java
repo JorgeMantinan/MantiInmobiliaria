@@ -9,8 +9,10 @@ import es.manti.profesionales.domain.SolicitudRepository;
 import es.manti.shared.log.Pii;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.HashSet;
 import java.util.List;
@@ -29,6 +31,12 @@ import java.util.Set;
  * transaccional outbox de la skill {@code microservicios} y la regla de
  * idempotencia de la skill {@code api-rest} #9. Si la transacción hace
  * rollback, tampoco quedan notificaciones ni claves "fantasma".</p>
+ *
+ * <p>La carrera de dos envíos simultáneos con la MISMA clave se resuelve con un
+ * retry único en transacción NUEVA (mismo patrón que {@code SwipeService}): el
+ * segundo INSERT de la clave espera al commit del primero y sale con
+ * {@link DataIntegrityViolationException}, así que se relee la clave —ya
+ * visible— y se hace replay de la respuesta original. Ver {@link #crear}.</p>
  */
 @Slf4j
 @Service
@@ -44,9 +52,17 @@ public class SolicitudService {
     private final SolicitudIdempotenciaRepository idempotencia;
 
     /**
+     * Cada intento de {@link #crear} corre en SU propia transacción: PostgreSQL
+     * aborta la transacción en la que salta la violación de la UNIQUE, así que
+     * la relectura dentro de esa misma transacción fallaría con «current
+     * transaction is aborted» en vez de devolver la fila ganadora.
+     */
+    private final TransactionTemplate transaccion;
+
+    /**
      * Alta de una solicitud pública (anónima, con rate limit por IP).
      *
-     * @param comando         datos de la solicitud
+     * @param comando          datos de la solicitud
      * @param claveIdempotencia cabecera {@code Idempotency-Key} opcional
      *                          ({@code null} o en blanco = sin idempotencia)
      * @return la solicitud creada (o la original, en replay) y el código HTTP
@@ -54,23 +70,50 @@ public class SolicitudService {
      *         algún gremio pedido no existe
      * @throws ClaveIdempotenciaConflictivaException 409 si la clave ya se usó
      *         con un cuerpo distinto
+     * @throws DataIntegrityViolationException 409 si el conflicto no es el de
+     *         la clave (no era una carrera de idempotencia)
      */
-    @Transactional
     public AltaSolicitud crear(NuevaSolicitudCommand comando, String claveIdempotencia) {
         if (claveIdempotencia == null || claveIdempotencia.isBlank()) {
-            return new AltaSolicitud(alta(comando), CODIGO_ALTA);
+            return new AltaSolicitud(transaccion.execute(estado -> alta(comando)), CODIGO_ALTA);
         }
-        Optional<SolicitudIdempotencia> registro = idempotencia.porClave(claveIdempotencia);
+        try {
+            return transaccion.execute(estado -> crearConClave(comando, claveIdempotencia));
+        } catch (DataIntegrityViolationException choque) {
+            return transaccion.execute(estado -> resolverCarrera(choque, comando, claveIdempotencia));
+        }
+    }
+
+    /** Primer intento con clave: replay si ya existe; si no, alta + clave en la MISMA transacción. */
+    private AltaSolicitud crearConClave(NuevaSolicitudCommand comando, String clave) {
+        Optional<SolicitudIdempotencia> registro = idempotencia.porClave(clave);
         if (registro.isPresent()) {
-            return reenviar(comando, claveIdempotencia, registro.get());
+            return reenviar(comando, clave, registro.get());
         }
         Solicitud solicitud = alta(comando);
         // Misma transacción: la clave sólo queda gastada si la solicitud se guarda.
         idempotencia.guardar(
-                new SolicitudIdempotencia(claveIdempotencia, solicitud.getId(), CODIGO_ALTA));
+                new SolicitudIdempotencia(clave, solicitud.getId(), CODIGO_ALTA));
         log.debug("Clave de idempotencia {} asociada a la solicitud {}",
-                claveIdempotencia, solicitud.getId());
+                clave, solicitud.getId());
         return new AltaSolicitud(solicitud, CODIGO_ALTA);
+    }
+
+    /**
+     * Retry único tras chocar con la UNIQUE de la clave: la transacción anterior
+     * hizo rollback (no queda solicitud ni outbox huérfanos) y aquí se relee la
+     * clave en una transacción NUEVA para devolver la respuesta ORIGINAL. Si la
+     * clave sigue sin estar, el choque no era el de la idempotencia y se
+     * relanza (409 genérico de integridad).
+     */
+    private AltaSolicitud resolverCarrera(DataIntegrityViolationException choque,
+                                          NuevaSolicitudCommand comando, String clave) {
+        Optional<SolicitudIdempotencia> registro = idempotencia.porClave(clave);
+        if (registro.isEmpty()) {
+            throw choque;
+        }
+        log.debug("Carrera de idempotencia resuelta con relectura: clave {}", clave);
+        return reenviar(comando, clave, registro.get());
     }
 
     /** Crea la solicitud y encola su outbox en la MISMA transacción. */

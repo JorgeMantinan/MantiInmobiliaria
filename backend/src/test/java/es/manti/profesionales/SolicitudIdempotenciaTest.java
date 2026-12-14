@@ -42,8 +42,9 @@ class SolicitudIdempotenciaTest {
 
     @AfterEach
     void limpiarFixtures() {
-        // Borra la solicitud: la clave la sigue por ON DELETE CASCADE.
-        jdbc.update("DELETE FROM solicitudes WHERE email_contacto LIKE 'it-%@example.com'");
+        // Borra solicitudes (la clave la sigue por ON DELETE CASCADE) y los
+        // profesionales de las fixtures de notificación.
+        FixturesProfesionales.limpiar(jdbc);
     }
 
     @Test
@@ -94,6 +95,50 @@ class SolicitudIdempotenciaTest {
     }
 
     @Test
+    void crear_conClaveDeMenosDe16Caracteres_devuelve400ConErrors() throws Exception {
+        mockMvc.perform(post("/api/v1/solicitudes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Idempotency-Key", "k".repeat(15))
+                        .content(cuerpoValido()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Validación fallida"));
+    }
+
+    @Test
+    void crear_conGremioInexistente_noDejaNiSolicitudNiClaveHuerfana() throws Exception {
+        String cuerpo = cuerpoValido()
+                .replace("[\"fontanero\", \"albañil\"]", "[\"gremio-que-no-existe\"]");
+
+        mockMvc.perform(post("/api/v1/solicitudes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Idempotency-Key", clave)
+                        .content(cuerpo))
+                .andExpect(status().isBadRequest());
+
+        // Rollback completo: sin solicitud no puede haber clave que apunte a ella.
+        assertThat(conteoSolicitudes(cuerpo)).isZero();
+        assertThat(claveRegistrada(clave)).isFalse();
+    }
+
+    @Test
+    void replay_noVuelveAEncolarLasNotificacionesDeLaSolicitudOriginal() throws Exception {
+        FixturesProfesionales.profesional(jdbc,
+                "it-pro-replay-" + UUID.randomUUID() + "@example.com", "ACTIVO", "fontanero");
+        String cuerpo = cuerpoValido();
+
+        String primera = crear(cuerpo, clave);
+        long solicitud = solicitudDeClave(clave);
+        int encoladas = FixturesProfesionales.contarOutbox(jdbc, solicitud, "EMAIL");
+        assertThat(encoladas).isPositive();
+
+        String segunda = crear(cuerpo, clave);
+
+        assertThat(segunda).isEqualTo(primera);
+        assertThat(FixturesProfesionales.contarOutbox(jdbc, solicitud, "EMAIL"))
+                .isEqualTo(encoladas);
+    }
+
+    @Test
     void crear_sinCabeceraDeIdempotencia_sigueCreandoSolicitudesNuevas() throws Exception {
         String cuerpo = cuerpoValido();
 
@@ -128,6 +173,21 @@ class SolicitudIdempotenciaTest {
         Integer total = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM solicitudes WHERE email_contacto = ?", Integer.class, email);
         return total == null ? 0 : total;
+    }
+
+    /** ¿Quedó registrada la clave en la tabla de idempotencia? */
+    private boolean claveRegistrada(String claveIdempotencia) {
+        Integer total = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM solicitudes_idempotencia WHERE clave = ?",
+                Integer.class, claveIdempotencia);
+        return total != null && total > 0;
+    }
+
+    /** Solicitud a la que apunta la clave de idempotencia. */
+    private long solicitudDeClave(String claveIdempotencia) {
+        return jdbc.queryForObject(
+                "SELECT solicitud_id FROM solicitudes_idempotencia WHERE clave = ?",
+                Long.class, claveIdempotencia);
     }
 
     private static String cuerpoValido() {
