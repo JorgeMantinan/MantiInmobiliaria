@@ -12,7 +12,8 @@ type ResultadoBusqueda = Readonly<{
   filtros: FiltrosInmuebles;
   inmuebles: readonly InmuebleResumen[];
   cursor: string | null;
-  total: number;
+  /** `null` mientras no se conoce (carga fallida); la primera página lo trae. */
+  total: number | null;
   /** Error sin resultados que mostrar (primera carga). */
   error: string | null;
   /** Error del "Cargar más"; no borra lo ya cargado. */
@@ -27,7 +28,8 @@ export type DatosInicialesListado = Readonly<{
   filtros: FiltrosInmuebles;
   inmuebles: readonly InmuebleResumen[];
   cursor: string | null;
-  total: number;
+  /** `null` si el SSR no pudo traer el total del filtro. */
+  total: number | null;
 }>;
 
 /** Estado de la lista: mientras `cargando` no haya resultado de ESTOS filtros. */
@@ -42,7 +44,8 @@ export type ListadoEstado = Readonly<{
   vista: VistaListado;
   cargando: boolean;
   inmuebles: readonly InmuebleResumen[];
-  total: number;
+  /** Total del filtro; `null` si aún no se conoce (carga/ error en curso). */
+  total: number | null;
   hayMas: boolean;
   cargandoMas: boolean;
   error: string | null;
@@ -63,7 +66,7 @@ function resultadoConPagina(
   filtros: FiltrosInmuebles,
   inmuebles: readonly InmuebleResumen[],
   cursor: string | null,
-  total: number,
+  total: number | null,
 ): ResultadoBusqueda {
   return { filtros, inmuebles, cursor, total, error: null, errorMas: null };
 }
@@ -73,7 +76,7 @@ function resultadoConError(filtros: FiltrosInmuebles, error: unknown): Resultado
     filtros,
     inmuebles: [],
     cursor: null,
-    total: 0,
+    total: null,
     error: mensajeDeError(error, MENSAJES.listado),
     errorMas: null,
   };
@@ -289,7 +292,7 @@ export function useListadoInmuebles(
     vista,
     cargando: paginaActual === null,
     inmuebles: paginaActual?.inmuebles ?? [],
-    total: paginaActual?.total ?? 0,
+    total: paginaActual?.total ?? null,
     hayMas: (paginaActual?.cursor ?? null) !== null,
     cargandoMas,
     error: paginaActual?.error ?? null,

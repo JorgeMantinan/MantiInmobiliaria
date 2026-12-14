@@ -91,8 +91,11 @@ export type PaginaInmuebles = Readonly<{
   content: readonly InmuebleResumen[];
   /** Índice de la página actual, empezando en 0 (issue #19). */
   page: number;
-  /** Sólo en la primera página del listado; el backend no repite el COUNT. */
-  totalElements: number;
+  /**
+   * Total de filas del filtro. `null` en las páginas > 1 (el backend sólo
+   * paga el COUNT en la primera) — de ahí el `| null`.
+   */
+  totalElements: number | null;
   /** `ceil(totalElements / limit)`; null cuando no se conoce el total. */
   totalPages: number | null;
   nextCursor: string | null;

@@ -76,7 +76,8 @@ export function ListadoInmuebles({ datosIniciales }: ListadoInmueblesProps) {
             ) : (
               <>
                 <p role="status" className="text-sm text-texto-suave">
-                  Mostrando {inmuebles.length} de {total} inmuebles
+                  Mostrando {inmuebles.length}
+                  {total !== null ? ` de ${total}` : ''} inmuebles
                 </p>
                 <ul className="mt-4 grid list-none gap-6 sm:grid-cols-2 lg:grid-cols-3">
                   {inmuebles.map((inmueble) => (
