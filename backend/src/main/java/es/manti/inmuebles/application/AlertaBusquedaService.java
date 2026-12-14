@@ -35,9 +35,10 @@ public class AlertaBusquedaService {
     /**
      * Techo de alertas por usuario (skill seguridad A04): el job evalúa TODAS
      * las activas en cada pasada, así que sin techo una cuenta podría encolar
-     * un trabajo ilimitado con altas en bucle.
+     * un trabajo ilimitado con altas en bucle. Se expone {@code public} para
+     * que el test de concurrencia pueda afirmar el techo exacto.
      */
-    static final int MAXIMO_POR_USUARIO = 50;
+    public static final int MAXIMO_POR_USUARIO = 50;
 
     private final AlertaBusquedaRepository alertas;
     private final InmuebleRepository inmuebles;
@@ -55,6 +56,10 @@ public class AlertaBusquedaService {
     @Transactional
     public AlertaBusqueda crear(Long usuarioId, AlertaDatos datos) {
         BusquedaInmuebleService.validarRangos(busqueda(datos));
+        // TOCTOU del techo (issue #98): el bloqueo va ANTES del conteo y vive
+        // toda la transacción, así que dos altas simultáneas no pueden leer el
+        // mismo conteo y las dos insertar.
+        alertas.bloquearLimiteDeUsuario(usuarioId);
         if (alertas.cuantasPorUsuario(usuarioId) >= MAXIMO_POR_USUARIO) {
             throw new AlertaLimiteExcedidoException(MAXIMO_POR_USUARIO);
         }

@@ -128,10 +128,11 @@ class InmuebleRepositoryTest {
 
     @Test
     void listar_porMunicipioParcial_esCaseInsensitive() {
-        // Contrato de InmuebleFiltros: el municipio viaja CRUDO (issue #20) y
-        // el plegado a minúsculas lo hace infra (PatronMunicipio.de);
-        // la columna conserva su caso original, así que LOWER(col) LIKE patrón
-        // sigue casando con entradas en mayúsculas.
+        // Contrato de InmuebleFiltros: el municipio se normaliza en el
+        // constructor (issue #20 + revisión PR132) y el plegado a minúsculas
+        // del PATRÓN lo hace infra (PatronMunicipio.de); la columna conserva
+        // su caso original, así que LOWER(col) LIKE patrón sigue casando con
+        // entradas en mayúsculas.
         String municipio = municipioPrueba();
         Inmueble creado = crear(municipio, "it-casa", "150000");
 
@@ -143,6 +144,40 @@ class InmuebleRepositoryTest {
         assertThat(minusculas).extracting(InmuebleResumen::id).containsExactly(creado.getId());
         assertThat(repository.contar(new InmuebleFiltros(null, null, "no-existe-xyz",
                 null, null, null, null))).isZero();
+    }
+
+    /**
+     * End-to-end del {@code ESCAPE '!'} de la query (issue #20, revisión
+     * PR132): los comodines que introduce el usuario son LITERALES. Sin la
+     * cláusula, {@code 100%_A} casaría con {@code 100XYZA} y un {@code %}
+     * suelto casaría con TODO el padrón.
+     */
+    @Test
+    void filtrar_porMunicipioConComodines_noLosActuaComoComodin() {
+        Inmueble literal = crear("It-100%_A", "it-literal", "100000");
+        Inmueble cebo = crear("It-100XYZA", "it-cebo", "100000");
+        Inmueble conAdmiracion = crear("It-Villa!Real", "it-adm", "100000");
+        Inmueble normal = crear("It-normal", "it-normal", "100000");
+
+        // `100%_A` sólo casa con el literal: sin ESCAPE casaría con `100XYZA`
+        assertThat(idsFiltrando("100%_A"))
+                .contains(literal.getId())
+                .doesNotContain(cebo.getId());
+        // `%` suelto sólo casa con la fila que lleva un `%` literal
+        assertThat(idsFiltrando("%"))
+                .contains(literal.getId())
+                .doesNotContain(cebo.getId(), conAdmiracion.getId(), normal.getId());
+        // `!` es el PROPIO carácter de escape: debe casar con el literal
+        assertThat(idsFiltrando("Villa!Real")).contains(conAdmiracion.getId());
+        // Control: un municipio sin comodines sigue comportándose igual
+        assertThat(idsFiltrando("normal")).contains(normal.getId());
+    }
+
+    private List<Long> idsFiltrando(String municipio) {
+        InmuebleFiltros filtros = new InmuebleFiltros(null, null, municipio,
+                null, null, null, null);
+        return repository.listar(filtros, InmuebleOrden.CREADO_DESC, null, 10)
+                .stream().map(InmuebleResumen::id).toList();
     }
 
     @Test

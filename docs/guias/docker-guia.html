@@ -388,7 +388,7 @@ FROM maven:3.9-eclipse-temurin-25 AS builder
 COPY pom.xml mvnw ./                  <span class="c">#1º el POM...</span>
 RUN ./mvnw dependency:go-offline      <span class="c"># ...y las dependencias: CAPA CACHÉADA</span>
 COPY src ./src                        <span class="c">#2º después TU código</span>
-RUN ./mvnw package -DskipTests
+RUN ./mvnw -B -ntp -q -Pprod package -DskipTests
 
 <span class="c"># ETAPA2 — ejecutar (sólo lo mínimo)</span>
 FROM eclipse-temurin:25-jre-alpine AS runtime
@@ -402,6 +402,17 @@ Docker guarda cada instrucción del Dockerfile como una <b>capa</b>. Si una capa
 se reutiliza la anterior. Por eso aquí se copia <b>primero <code>pom.xml</code></b> y sólo
 después <code>src/</code>: cambiar una línea de código NO obliga a volver a descargar todas
 las dependencias (3-4 min → segundos).</div>
+
+<div class="nota caixa"><span class="tit">📝 Por qué el build va con <code>-Pprod</code> (issues #23 y #12)</span>
+El perfil Maven <code>prod</code> deja FUERA del artefacto dos cosas que sólo hacen falta en
+desarrollo: <b><code>db/dev/**</code></b> (los seeds de ejemplo — <code>R01</code>,
+<code>R__</code>, <code>V900</code>, <code>V901</code>, <code>V902</code> — con datos de
+prueba y el admin local) y <b><code>spring-boot-devtools</code></b> (la recarga en caliente).
+Sin <code>-Pprod</code> el fat jar los empaqueta igual: el build por defecto de CI y el
+arranque local sí lo usan, porque el job <code>e2e</code> arranca ese jar con el perfil
+Spring <code>dev</code> y necesita los seeds. Comprobación rápida tras construir:
+<code>jar tf target/*.jar | grep -E 'db/dev|devtools'</code> debe salir vacío (el CI lo
+verifica en cada PR).</div>
 
 <div class="nota caixa"><span class="tit">📝 Caso especial de este repo: el relay socat</span>
 Vercel exige que algo acepte conexiones en ~28 segundos, pero Spring Boot tarda más en
