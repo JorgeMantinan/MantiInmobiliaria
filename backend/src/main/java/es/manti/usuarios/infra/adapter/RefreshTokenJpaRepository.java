@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Optional;
 
 /** Repositorio Spring Data JPA de la tabla {@code refresh_tokens}. */
@@ -34,10 +35,14 @@ public interface RefreshTokenJpaRepository extends JpaRepository<RefreshToken, L
     long revocarTodosDeUsuario(@Param("usuarioId") Long usuarioId);
 
     /**
-     * Issue #16 — existe algún token SIN revocar del usuario: la query cubre
-     * el índice parcial {@code idx_refresh_tokens_usuario_activo} (V12).
+     * Issue #16 (review PR #137): token ACTIVO creado DESPUÉS de un instante
+     * — el sucesor cronológico de la rotación. La ventana de gracia sólo se
+     * apoya en un sucesor así: una sesión de otro dispositivo anterior a la
+     * rotación (o el propio token revocado) no la activa. Cubre el índice
+     * parcial {@code idx_refresh_tokens_usuario_activo} (V12).
      */
-    boolean existsByUsuarioIdAndRevokedFalse(Long usuarioId);
+    boolean existsByUsuarioIdAndRevokedFalseAndCreatedAtAfter(Long usuarioId,
+                                                              Instant creadoDesde);
 
     /**
      * Purga diaria (issue #8): borra los caducados hace más de

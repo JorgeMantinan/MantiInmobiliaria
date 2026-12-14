@@ -1,5 +1,6 @@
 package es.manti.usuarios.domain;
 
+import java.time.Instant;
 import java.util.Optional;
 
 /**
@@ -20,15 +21,23 @@ public interface RefreshTokenRepository {
     long revokeAllFromUsuario(Long usuarioId);
 
     /**
-     * ¿Siguen viva al menos UN token (sin revocar) del usuario? Lo usa la
-     * ventana de gracia del refresh (issue #16): si tras una rotación reciente
-     * sólo quedan tokens revocados (logout o reset de contraseña), el reuso
-     * detectado NO se perdona y se revoca la familia como hasta ahora.
+     * ¿Existe un token SIN revocar del usuario creado DESPUÉS de un instante
+     * (issue #16, review de seguridad PR #137): el sucesor cronológico de una
+     * rotación. Lo usa la ventana de gracia del refresh: con sólo "hay algún
+     * token activo" bastaba una sesión de OTRO dispositivo (o un relogin
+     * posterior) para perdonar el replay tras un logout/reset; exigiendo el
+     * sucesor creado tras {@code rotated_at}, un token anterior a la rotación
+     * no vale.
      *
-     * @param usuarioId identificador del usuario
-     * @return true si hay algún token activo
+     * <p>Cubre el índice parcial {@code idx_refresh_tokens_usuario_activo}
+     * (V12); el filtro de {@code created_at} se aplica sobre las filas del
+     * índice.</p>
+     *
+     * @param usuarioId  identificador del usuario
+     * @param creadoDesde instante mínimo de creación (el {@code rotated_at} de la rotación)
+     * @return true si hay un token activo creado después de ese instante
      */
-    boolean hayTokenActivoDe(Long usuarioId);
+    boolean existeTokenActivoCreadoDesde(Long usuarioId, Instant creadoDesde);
 
     /**
      * Borra los refresh tokens expirados con más de {@code diasRetencion}

@@ -25,15 +25,23 @@ import java.util.HexFormat;
  * viaja en la cookie httpOnly. La fila anterior queda marcada como revocada,
  * lo que permite detectar reutilización (reuso ⇒ se revoca toda la sesión).
  *
- * <p><b>Ventana de gracia (issue #16).</b> Dos pestañas que refrescan casi a
- * la vez presentan la misma cookie: la segunda vería el token que la primera
- * acaba de rotar y, sin más, revocaría la familia entera (logout total de
- * TODOS los dispositivos). Si el token presentado fue rotado hace menos de
- * {@code auth.jwt.refresh-grace-window} (15 s por defecto, tope 60 s) y la
- * sesión sigue viva, la segunda petición se acepta y recibe una sesión nueva
- * SIN tocar la familia. La revocación completa queda reservada para el reuso
- * fuera de ventana y para los tokens revocados por logout o reset, que nunca
- * entran en gracia (no fueron rotados o ya no queda ningún token activo).</p>
+ * <p><b>Ventana de gracia (issue #16, review de seguridad PR #137).</b> Dos
+ * pestañas que refrescan casi a la vez presentan la misma cookie: la segunda
+ * vería el token que la primera acaba de rotar y, sin más, revocaría la
+ * familia entera (logout total de TODOS los dispositivos). La gracia exige
+ * tres cosas: que el token presentado fuera rotado hace menos de
+ * {@code auth.jwt.refresh-grace-window} (15 s por defecto, tope 60 s) y que
+ * exista un <b>sucesor ACTIVO creado DESPUÉS de la rotación</b> — el token
+ * emitido por esa misma rotación. Con eso, el reuso fuera de ventana sigue
+ * revocando la familia, y un logout/reset deja de perdonar el replay: sus
+ * tokens revocados no tienen sucesor vivo (los revocados por logout ni
+ * siquiera tienen {@code rotated_at}).</p>
+ *
+ * <p><b>Residuo conocido</b> (sin columna {@code family_id}, fuera de
+ * alcance): cualquier sesión creada DESPUÉS de la rotación —un relogin
+ * rápido tras el reset o un segundo dispositivo dado de alta tras ella—
+ * cuenta como sucesor y la gracia concede el replay. Sólo se distingue de
+ * la segunda pestaña por el parentesco entre tokens.</p>
  */
 @Slf4j
 @Service
@@ -63,9 +71,10 @@ public class RefreshTokenService {
      * Valida el token presentado y lo rota: devuelve el usuario y deja el token
      * anterior invalidado (la siguiente petición emite uno nuevo con {@link #emitir}).
      *
-     * <p>Un token recién rotado dentro de la ventana de gracia con la sesión
-     * todavía viva NO revoca la familia: se devuelve el usuario igualmente y
-     * la petición emite una sesión nueva (issue #16, multi-pestaña).</p>
+     * <p>Un token recién rotado dentro de la ventana de gracia CON el
+     * sucesor de la rotación todavía activo NO revoca la familia: se
+     * devuelve el usuario igualmente y la petición emite una sesión nueva
+     * (issue #16, multi-pestaña).</p>
      */
     @Transactional
     public Usuario validarYRotar(String tokenEnClaro) {
@@ -73,12 +82,20 @@ public class RefreshTokenService {
                 .orElseThrow(TokenInvalidoException::new);
         if (token.isRevoked()) {
             if (enVentanaDeGracia(token)) {
-                // Segunda pestaña: la rotación es de hace instantes y la
-                // sesión sigue viva. Se perdona el reuso y se emite sesión
+                // Segunda pestaña: la rotación es de hace instantes y su
+                // sucesor sigue vivo. Se perdona el reuso y se emite sesión
                 // nueva SIN revocar la familia (issue #16).
-                log.debug("Refresh en ventana de gracia para el usuario {}: la rotación es "
-                                + "reciente y la sesión sigue viva; se emite sesión sin revocar",
-                        token.getUsuario().getId());
+                //
+                // El tripwire de reuso (el warn de la rama de rechazo) queda
+                // silenciado SÓLO durante la ventana: este warn lo mantiene
+                // visible para la detección de abuso — el trade-off de la
+                // gracia es perder la señal de reuso en el caso legítimo;
+                // aquí se registra igualmente con usuario e instante de la
+                // rotación (review de seguridad PR #137, Medio 2).
+                log.warn("Reuso de refresh token perdonado por la ventana de gracia "
+                                + "(usuario {}, token rotado en {}); se emite sesión nueva "
+                                + "sin revocar la familia",
+                        token.getUsuario().getId(), token.getRotatedAt());
                 return token.getUsuario();
             }
             // Reutilización de un token ya rotado: posible robo, se cierra la
@@ -110,15 +127,23 @@ public class RefreshTokenService {
     /**
      * ¿Corresponde perdonar el reuso de este token ya revocado?
      *
-     * <p>Tres condiciones, todas obligatorias (issue #16):</p>
+     * <p>Tres condiciones, todas obligatorias (issue #16; condición 3
+     * acotada en la review de seguridad PR #137):</p>
      * <ol>
      *   <li>fue revocado por ROTACIÓN ({@code rotated_at} no nulo) — un token
-     *       de logout o de reset de contraseña nunca entra en gracia;</li>
+     *       de logout no tiene {@code rotated_at} y nunca entra en gracia;</li>
      *   <li>la rotación ocurrió hace menos de
      *       {@code auth.jwt.refresh-grace-window} (0 la desactiva);</li>
-     *   <li>la sesión sigue VIVA: queda algún token sin revocar — si sólo
-     *       quedan tokens revocados (logout o reset completos), el reuso se
-     *       revoca como hasta ahora.</li>
+     *   <li>existe un sucesor <b>activo creado DESPUÉS de la rotación</b>
+     *       ({@code created_at > rotated_at}): el token que esa rotación
+     *       emitió. Con todos los tokens de la sesión muertos (logout o
+     *       reset sin relogin posterior) la gracia DENIEGA y el reuso se
+     *       revoca como hasta ahora; una sesión de otro dispositivo
+     *       anterior a la rotación tampoco sirve. <b>Residuo</b>: una
+     *       sesión creada DESPUÉS de la rotación (relogin rápido tras el
+     *       reset, segundo dispositivo alta tras ella) sí cuenta como
+     *       sucesor — sin {@code family_id} no se distingue de la segunda
+     *       pestaña.</li>
      * </ol>
      */
     private boolean enVentanaDeGracia(RefreshToken token) {
@@ -133,10 +158,23 @@ public class RefreshTokenService {
         if (Duration.between(rotado, Instant.now()).compareTo(ventana) > 0) {
             return false;
         }
-        return repository.hayTokenActivoDe(token.getUsuario().getId());
+        // Sólo vale el sucesor cronológico ACTIVO de la rotación (Medio 1
+        // de la review PR #137): "cualquier token activo del usuario" dejaba
+        // el replay abierto tras logout con otra sesión viva.
+        return repository.existeTokenActivoCreadoDesde(token.getUsuario().getId(), rotado);
     }
 
-    /** Invalida el token presentado (logout). No distingue token inexistente de válido. */
+    /**
+     * Invalida el token presentado (logout). No distingue token inexistente
+     * de válido.
+     *
+     * <p><b>Sólo ese token</b>: el logout NO revoca la familia de refresh —
+     * es una decisión de producto preexistente (cierre de sesión
+     * por-dispositivo; las demás sesiones siguen vivas). La revocación
+     * familiar queda reservada al reuso detectado fuera de ventana y al
+     * reset de contraseña. Si el logout se hiciera familiar, habría que
+     * revisar la ventana de gracia (issue #16).</p>
+     */
     @Transactional
     public void revocar(String tokenEnClaro) {
         repository.findByTokenHash(sha256(tokenEnClaro)).ifPresent(token -> {

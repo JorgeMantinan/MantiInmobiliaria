@@ -7,6 +7,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Optional;
 
 /** Adaptador JPA del puerto {@link RefreshTokenRepository}. */
@@ -27,8 +28,9 @@ public class RefreshTokenRepositoryAdapter implements RefreshTokenRepository {
     }
 
     @Override
-    public boolean hayTokenActivoDe(Long usuarioId) {
-        return jpaRepository.existsByUsuarioIdAndRevokedFalse(usuarioId);
+    public boolean existeTokenActivoCreadoDesde(Long usuarioId, Instant creadoDesde) {
+        return jpaRepository.existsByUsuarioIdAndRevokedFalseAndCreatedAtAfter(usuarioId,
+                creadoDesde);
     }
 
     /**
