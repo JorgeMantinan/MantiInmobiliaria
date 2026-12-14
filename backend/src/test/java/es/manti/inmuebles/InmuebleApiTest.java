@@ -170,7 +170,7 @@ class InmuebleApiTest {
         // Un cursor emitido por fecha no sirve si ahora se pide orden por precio.
         mockMvc.perform(get("/api/v1/inmuebles")
                         .param("municipio", municipio)
-                        .param("sort", "precio_asc")
+                        .param("sort", "precio,asc")
                         .param("cursor", cursorCreado))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Parámetro inválido"));
@@ -181,6 +181,27 @@ class InmuebleApiTest {
         mockMvc.perform(get("/api/v1/inmuebles").param("sort", "fecha"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Parámetro inválido"));
+        // El formato viejo precio_asc se retira en la issue #19.
+        mockMvc.perform(get("/api/v1/inmuebles").param("sort", "precio_asc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("sort"));
+    }
+
+    @Test
+    void listado_conSortCreatedAtAsc_devuelveLosMasAntiguosPrimero() throws Exception {
+        String municipio = municipioPrueba();
+        crear(municipio, "it-primero", "300000");
+        crear(municipio, "it-segundo", "100000");
+
+        String cuerpo = mockMvc.perform(get("/api/v1/inmuebles")
+                        .param("municipio", municipio)
+                        .param("sort", "createdAt,asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat((String) JsonPath.read(cuerpo, "$.content[0].titulo")).isEqualTo("it-primero");
+        assertThat((String) JsonPath.read(cuerpo, "$.content[1].titulo")).isEqualTo("it-segundo");
     }
 
     @Test
@@ -192,7 +213,7 @@ class InmuebleApiTest {
 
         String cuerpo = mockMvc.perform(get("/api/v1/inmuebles")
                         .param("municipio", municipio)
-                        .param("sort", "precio_desc"))
+                        .param("sort", "precio,desc"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(3)))
                 .andReturn().getResponse().getContentAsString();

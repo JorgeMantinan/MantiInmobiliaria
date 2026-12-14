@@ -53,6 +53,9 @@ public class InmuebleRepositoryAdapter implements InmuebleRepository {
                 case CREADO_DESC -> jpaRepository.listarPorCreadoDesc(
                         estado, tipo, municipioPatron, precioMin, precioMax, habitacionesMin,
                         destacado, pagina);
+                case CREADO_ASC -> jpaRepository.listarPorCreadoAsc(
+                        estado, tipo, municipioPatron, precioMin, precioMax, habitacionesMin,
+                        destacado, pagina);
                 case PRECIO_ASC -> jpaRepository.listarPorPrecioAsc(
                         estado, tipo, municipioPatron, precioMin, precioMax, habitacionesMin,
                         destacado, pagina);
@@ -63,6 +66,9 @@ public class InmuebleRepositoryAdapter implements InmuebleRepository {
         }
         return switch (orden) {
             case CREADO_DESC -> jpaRepository.listarPorCreadoDescConCursor(
+                    estado, tipo, municipioPatron, precioMin, precioMax, habitacionesMin, destacado,
+                    cursor.creadoEn(), cursor.id(), pagina);
+            case CREADO_ASC -> jpaRepository.listarPorCreadoAscConCursor(
                     estado, tipo, municipioPatron, precioMin, precioMax, habitacionesMin, destacado,
                     cursor.creadoEn(), cursor.id(), pagina);
             case PRECIO_ASC -> jpaRepository.listarPorPrecioAscConCursor(
