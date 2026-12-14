@@ -37,6 +37,28 @@ class ProblemsTest {
         assertThat(pd.getStatus()).isEqualTo(404);
     }
 
+    /**
+     * Los caracteres no-ASCII <b>no</b> revientan {@code URI.create} (sólo lo
+     * hacen los ilegales ASCII: {@code |}, espacios, {@code %} malformado), así
+     * que esta ruta no entra en el fallback. Un {@code instance} de RFC 9457
+     * sí que debe ser ASCII, así que sale percent-codificado en UTF-8.
+     */
+    @Test
+    void crear_conRutaNoAscii_percentCodificaElInstance() {
+        ProblemDetail pd = Problems.crear(HttpStatus.NOT_FOUND, "no-encontrado",
+                "No encontrado", "La ruta solicitada no existe", request("/api/v1/rutañ"));
+
+        assertThat(pd.getInstance()).hasToString("/api/v1/ruta%C3%B1");
+    }
+
+    // La rama `null` de `instanciaSegura` (el último recurso, si tampoco
+    // UriComponentsBuilder puede construir el URI) queda SIN CUBRIR a
+    // propósito: una vez que `URI.create` ha fallado por un carácter ilegal
+    // ASCII (|, espacio, % malformado), `encode()` percent-codifica esos
+    // octetos, así que `toUri()` siempre puede parsear el resultado. Cubrirla
+    // exigiría un mock que rompa las DOS capas y sólo demostraría un imposible
+    // teórico.
+
     private static HttpServletRequest request(String uri) {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRequestURI(uri);

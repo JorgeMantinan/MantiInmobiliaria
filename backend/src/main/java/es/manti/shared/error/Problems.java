@@ -52,20 +52,26 @@ public final class Problems {
      * {@code instance} de la RFC 9457 a partir de la ruta cruda de la petición.
      *
      * <p>{@code request.getRequestURI()} puede contener caracteres ilegales
-     * para {@link URI#create} — {@code |}, espacios, no-ASCII... — que la
-     * firewall admite (sólo bloquea {@code ;}, {@code //}, {@code ..}...). Si
-     * se dejara {@code URI.create} a secas, el PROPIO manejador de errores
+     * para {@link URI#create} — {@code |}, espacios, {@code %} malformado...
+     * que la firewall admite (sólo bloquea {@code ;}, {@code //}, {@code ..}...).
+     * Si se dejara {@code URI.create} a secas, el PROPIO manejador de errores
      * lanzaría {@link IllegalArgumentException} y ocultaría el problema
      * original tras un 500 sin cuerpo (review PR #4, issue #14).</p>
      *
      * <p>Se intenta la ruta tal cual; si no parsea, se percent-codifican los
      * caracteres reservados. {@code instance} es opcional en RFC 9457, así que
      * como último recurso se omite en vez de reventar.</p>
+     *
+     * <p>Los caracteres NO-ASCII ({@code ñ}, {@code é}, CJK) no hacen fallar a
+     * {@code URI.create} —sólo los ilegales ASCII—, pero una referencia URI
+     * debe ser ASCII, así que se pasan por {@link URI#toASCIIString()}
+     * ({@code /api/v1/rutañ} → {@code /api/v1/ruta%C3%B1}).</p>
      */
     private static URI instanciaSegura(HttpServletRequest request) {
         String ruta = request.getRequestURI();
+        URI uri;
         try {
-            return URI.create(ruta);
+            uri = URI.create(ruta);
         } catch (IllegalArgumentException caracteres) {
             try {
                 return UriComponentsBuilder.fromPath(ruta).build().encode().toUri();
@@ -74,6 +80,8 @@ public final class Problems {
                 return null;
             }
         }
+        String ascii = uri.toASCIIString();
+        return ascii.equals(ruta) ? uri : URI.create(ascii);
     }
 
     /** Añade la lista de errores campo/mensaje que espera la API ({@code errors[]}). */
