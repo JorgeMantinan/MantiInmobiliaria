@@ -2865,7 +2865,7 @@ Crea una solicitud de servicio
 
 ===== Description
 
-Alta anónima de una petición de trabajo (municipio, descripción y 1..8 gremios del catálogo). En la MISMA transacción se encolan las notificaciones a los profesionales ACTIVOS que compartan algún gremio (outbox). Rate limit: 10 peticiones/hora por IP. Cabecera opcional `Idempotency-Key` (máx. 64 caracteres): reenviar la MISMA clave devuelve la respuesta original (replay, mismo id) en vez de crear una segunda solicitud, y una clave reutilizada con un cuerpo distinto responde 409. Sin `Location`: el recurso no tiene GET público.
+Alta anónima de una petición de trabajo (municipio, descripción y 1..8 gremios del catálogo). En la MISMA transacción se encolan las notificaciones a los profesionales ACTIVOS que compartan algún gremio (outbox). Rate limit: 10 peticiones/hora por IP. Cabecera opcional `Idempotency-Key` (entre 16 y 64 caracteres): reenviar la MISMA clave devuelve la respuesta original (replay, mismo id) en vez de crear una segunda solicitud; dos envíos simultáneos con la misma clave también terminan en el mismo replay (el segundo reintenta la lectura en una transacción nueva) y una clave reutilizada con un cuerpo distinto responde 409. Sin `Location`: el recurso no tiene GET público.
 
 
 // markup not found, no include::{specDir}api/v1/solicitudes/POST/spec.adoc[opts=optional]
@@ -2897,10 +2897,10 @@ Alta anónima de una petición de trabajo (municipio, descripción y 1..8 gremio
 |Name| Description| Required| Default| Pattern
 
 | Idempotency-Key
-| Clave opcional de idempotencia (máx. 64 caracteres): la misma clave devuelve la respuesta original en vez de duplicar la solicitud 
+| Clave opcional de idempotencia (entre 16 y 64 caracteres, sin espacios en blanco): la misma clave devuelve la respuesta original en vez de duplicar la solicitud 
 | -
 | null
-| 
+| /\\S{16,64}/
 
 |===
 
