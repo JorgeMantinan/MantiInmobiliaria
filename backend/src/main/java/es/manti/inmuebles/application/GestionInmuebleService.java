@@ -22,6 +22,15 @@ import java.util.Map;
  * (issues #21 y #79). La autorización la aplica el controller
  * ({@code @PreAuthorize}); aquí sólo vive la transaccionalidad y las reglas.
  *
+ * <p>El listado admin vive AQUÍ —y no en {@link BusquedaInmuebleService}—
+ * porque es una herramienta de gestión del backoffice, no una lectura del
+ * portal: comparte la audiencia ADMIN, el filtro de borrados y el mismo ciclo
+ * de vida (alta/edición/borrado) que el resto de métodos de este servicio,
+ * mientras que {@code BusquedaInmuebleService} es exclusivamente la lectura
+ * PÚBLICA (caché de conteos y cabeceras de caché incluidas). Extraerlo a un
+ * servicio de un solo método sólo añadiría una clase más con las mismas tres
+ * dependencias.</p>
+ *
  * <p>El lookup de escritura NO filtra {@code eliminado_en} para poder separar el
  * 404 (no existe) del 409 (ya eliminado); la API pública sigue usando
  * {@link es.manti.inmuebles.domain.InmuebleRepository#porId(Long)}, que sí filtra
