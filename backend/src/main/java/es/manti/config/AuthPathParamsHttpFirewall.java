@@ -41,7 +41,7 @@ public class AuthPathParamsHttpFirewall implements HttpFirewall {
         try {
             return (esRutaAuth ? conPathParams : estricta).getFirewalledRequest(request);
         } catch (RequestRejectedException rechazada) {
-            log.warn("Petición rechazada por el firewall: {} ({})", uri, rechazada.getMessage());
+            log.debug("Petición rechazada por el firewall: {} ({})", uri, rechazada.getMessage());
             throw rechazada;
         }
     }

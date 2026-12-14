@@ -45,9 +45,12 @@ import java.util.List;
  * Cadena de seguridad (Spring Security 7).
  *
  * <ul>
- *   <li>Abiertos: rutas de autenticación, GET de {@code /api/v1/inmuebles}
- *       (portal público, FASE 2), {@code /actuator/health} y springdoc. El
- *       resto de {@code /actuator} (metrics, prometheus...) exige rol ADMIN.</li>
+ *   <li>Abiertos: rutas de autenticación y de restablecimiento de contraseña,
+ *       GET del portal público de inmuebles (FASE 2), consulta pública de
+ *       precios del mercado ({@code /api/v1/mercado}, issue #12), portal
+ *       público de profesionales (catálogo de gremios, solicitud de servicio y
+ *       registro de profesional, FASE 5), {@code /actuator/health} y springdoc.
+ *       El resto de {@code /actuator} (metrics, prometheus...) exige rol ADMIN.</li>
  *   <li>Todo lo demás autenticado con Bearer JWT (resource server) — sin
  *       {@code httpBasic} ni {@code formLogin}.</li>
  *   <li>CORS: allowlist desde {@code ALLOWED_ORIGINS} con credenciales
