@@ -55,7 +55,8 @@ export function BadgeEliminado() {
 }
 
 /** Chips de gremios de una fila (slugs del DTO, ya legibles). */
-export function ChipsGremios({ gremios }: Readonly<{ gremios: readonly string[] }>) {  if (gremios.length === 0) {
+export function ChipsGremios({ gremios }: Readonly<{ gremios: readonly string[] }>) {
+  if (gremios.length === 0) {
     return <p className="text-sm text-texto-suave">Sin gremios indicados.</p>;
   }
   return (
