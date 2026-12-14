@@ -2,6 +2,8 @@ package es.manti.inmuebles.infra.adapter;
 
 import es.manti.inmuebles.domain.AlertaBusqueda;
 import es.manti.inmuebles.domain.AlertaBusquedaRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
@@ -17,6 +19,10 @@ public class AlertaBusquedaRepositoryAdapter implements AlertaBusquedaRepository
 
     private final AlertaBusquedaJpaRepository jpaRepository;
 
+    /** Mismo EntityManager (y MISMA transacción) que los JPA repositories. */
+    @PersistenceContext
+    private EntityManager entityManager;
+
     @Override
     public List<AlertaBusqueda> porUsuario(Long usuarioId) {
         return jpaRepository.findByUsuarioIdOrderByCreadoEnDesc(usuarioId);
@@ -30,6 +36,19 @@ public class AlertaBusquedaRepositoryAdapter implements AlertaBusquedaRepository
     @Override
     public long cuantasPorUsuario(Long usuarioId) {
         return jpaRepository.countByUsuarioId(usuarioId);
+    }
+
+    @Override
+    public void bloquearLimiteDeUsuario(Long usuarioId) {
+        // pg_advisory_xact_lock devuelve void: se le pide el clásico
+        // "IS NOT NULL" para que la query devuelva un booleano legible por
+        // JDBC en vez de una columna void que el driver no sabe leer.
+        // hashtextextended da una clave de 64 bits con el namespace del
+        // usuario, para no chocar con los advisory locks de otros módulos.
+        entityManager.createNativeQuery(
+                        "SELECT pg_advisory_xact_lock(hashtextextended(:clave, 0)) IS NOT NULL")
+                .setParameter("clave", "inmuebles:alerta:techo:" + usuarioId)
+                .getSingleResult();
     }
 
     @Override
