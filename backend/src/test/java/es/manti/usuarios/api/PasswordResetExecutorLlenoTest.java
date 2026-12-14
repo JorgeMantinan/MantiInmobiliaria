@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 
 import static org.mockito.ArgumentMatchers.anyString;
@@ -69,10 +70,22 @@ class PasswordResetExecutorLlenoTest {
 
     @Test
     void forgot_conElExecutorLleno_devuelve202YRetiraElToken() throws Exception {
-        // 2 hilos ocupados + 100 en cola: la siguiente entrega se rechaza.
-        for (int i = 0; i < 102; i++) {
-            passwordResetEmail.execute(() -> esperarAlLatch(bloqueo));
+        // Llena el executor HASTA que rechace (2 hilos + 100 de cola, pero el
+        // estado exacto depende de tareas previas del contexto compartido y de
+        // cuándo despiertan los hilos): se rellena hasta el rechazo y ese es
+        // el estado que se quiere probar. Las tareas bloqueadas no terminan
+        // hasta el @AfterEach.
+        int presentadas = 0;
+        boolean lleno = false;
+        while (!lleno && presentadas < 500) {
+            try {
+                passwordResetEmail.execute(() -> esperarAlLatch(bloqueo));
+                presentadas++;
+            } catch (RejectedExecutionException esperado) {
+                lleno = true;
+            }
         }
+        assertThat(lleno).as("el executor debe llegar a rechazar tareas").isTrue();
 
         String email = "it-" + UUID.randomUUID() + "@example.com";
         registrar(email);
