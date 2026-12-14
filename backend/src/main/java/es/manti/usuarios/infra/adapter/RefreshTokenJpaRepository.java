@@ -34,6 +34,12 @@ public interface RefreshTokenJpaRepository extends JpaRepository<RefreshToken, L
     long revocarTodosDeUsuario(@Param("usuarioId") Long usuarioId);
 
     /**
+     * Issue #16 — existe algún token SIN revocar del usuario: la query cubre
+     * el índice parcial {@code idx_refresh_tokens_usuario_activo} (V12).
+     */
+    boolean existsByUsuarioIdAndRevokedFalse(Long usuarioId);
+
+    /**
      * Purga diaria (issue #8): borra los caducados hace más de
      * {@code dias} días. Nativa para usar {@code now()} del servidor (el mismo
      * reloj que escribe {@code expires_at}) y recorrer

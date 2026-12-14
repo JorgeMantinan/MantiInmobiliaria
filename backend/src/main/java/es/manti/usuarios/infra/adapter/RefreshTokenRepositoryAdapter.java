@@ -26,6 +26,11 @@ public class RefreshTokenRepositoryAdapter implements RefreshTokenRepository {
         return jpaRepository.save(refreshToken);
     }
 
+    @Override
+    public boolean hayTokenActivoDe(Long usuarioId) {
+        return jpaRepository.existsByUsuarioIdAndRevokedFalse(usuarioId);
+    }
+
     /**
      * REQUIRES_NEW: la revocación de familia debe persistir aunque la
      * transacción que detectó el reuso haga rollback (validarYRotar lanza

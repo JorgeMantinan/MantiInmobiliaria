@@ -20,14 +20,16 @@ public record AuthProperties(
         Oauth2 oauth2,
         RateLimit rateLimit) {
 
-    public record Jwt(String secret, Duration accessTokenTtl, Duration refreshTokenTtl) {
+    public record Jwt(String secret, Duration accessTokenTtl, Duration refreshTokenTtl,
+                      Duration refreshGraceWindow) {
 
         /** El secreto HS256 NUNCA aparece en logs (Bajo, revisión del PR #64). */
         @Override
         public String toString() {
             return "Jwt[secret=" + enmascarar(secret)
                     + ", accessTokenTtl=" + accessTokenTtl
-                    + ", refreshTokenTtl=" + refreshTokenTtl + "]";
+                    + ", refreshTokenTtl=" + refreshTokenTtl
+                    + ", refreshGraceWindow=" + refreshGraceWindow + "]";
         }
     }
 
@@ -44,6 +46,9 @@ public record AuthProperties(
 
     public record Google(String frontendUrl, Duration codeTtl) {
     }
+
+    /** Tope de la ventana de gracia del refresh (issue #16): más de 1 minuto alarga la ventana de replay. */
+    private static final Duration GRACE_MAXIMO = Duration.ofSeconds(60);
 
     /**
      * Límites por ruta de {@code AuthRateLimitFilter}: peticiones admitidas por
@@ -90,6 +95,31 @@ public record AuthProperties(
         }
         validarPrefijoHost();
         validarRateLimit();
+        validarVentanaGracia();
+    }
+
+    /**
+     * Fail-fast de la ventana de gracia del refresh (issue #16): negativa es
+     * un typo de variable de entorno, y un valor amplio convertiría la
+     * ventana de perdonar el reuso de un token rotado en una ventana de
+     * replay. 0 desactiva la gracia (comportamiento antiguo).
+     */
+    private void validarVentanaGracia() {
+        Jwt jwt = jwt();
+        if (jwt == null || jwt.refreshGraceWindow() == null) {
+            return;
+        }
+        Duration ventana = jwt.refreshGraceWindow();
+        if (ventana.isNegative()) {
+            throw new IllegalStateException(
+                    "auth.jwt.refresh-grace-window no puede ser negativa (0 desactiva la gracia)");
+        }
+        if (ventana.compareTo(GRACE_MAXIMO) > 0) {
+            throw new IllegalStateException(
+                    "auth.jwt.refresh-grace-window no puede superar " + GRACE_MAXIMO
+                            + " (recibido: " + ventana + "): una ventana de gracia amplia "
+                            + "convierte el reuso en una ventana de replay");
+        }
     }
 
     /**

@@ -47,6 +47,16 @@ public class RefreshToken {
     @Column(name = "revoked", nullable = false)
     private boolean revoked;
 
+    /**
+     * Instante en que la fila cayó por ROTACIÓN (issue #16). Sólo lo rellena
+     * {@code RefreshTokenService.validarYRotar}; el logout y el reset de
+     * contraseña revocan sin tocarlo, así que un token con {@code rotated_at}
+     * es el candidato a la ventana de gracia y un {@code NULL} descarta
+     * cualquier otra revocación.
+     */
+    @Column(name = "rotated_at")
+    private Instant rotatedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
