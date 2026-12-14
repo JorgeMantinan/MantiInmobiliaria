@@ -45,7 +45,9 @@ import java.util.concurrent.atomic.AtomicLong;
  * {@code X-Forwarded-For}. OJO: el proxy debe SOBRESCRIBIR el header (Vercel
  * lo hace); si lo añadiera a los existentes, un atacante inyectando
  * {@code X-Forwarded-For} ganaría ventana nueva por petición — en ese caso
- * fijar el header en el proxy o {@code FORWARD_HEADERS_STRATEGY=none}.
+ * fijar el header en el proxy o apagar la estrategia con la palanca real
+ * {@code SERVER_FORWARD_HEADERS_STRATEGY=none} (issue #66; la variable
+ * {@code FORWARD_HEADERS_STRATEGY} sólo alimenta el default del YAML).
  * Límite best-effort pensado para una sola instancia.</p>
  */
 public class AuthRateLimitFilter extends OncePerRequestFilter {

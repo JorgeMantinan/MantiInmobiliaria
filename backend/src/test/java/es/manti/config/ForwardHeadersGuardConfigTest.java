@@ -31,6 +31,8 @@ class ForwardHeadersGuardConfigTest {
     void estrategiaVacia_fallaAlArrancar() {
         // FORWARD_HEADERS_STRATEGY= (vacía) resuelve el placeholder a "" y
         // NO registra el filtro: mismo efecto que "none", mismo rechazo.
+        // (SERVER_FORWARD_HEADERS_STRATEGY, la palanca con precedencia
+        // superior, produciría exactamente el mismo valor efectivo — issue #66.)
         MockEnvironment entorno = new MockEnvironment()
                 .withProperty("server.forward-headers-strategy", "");
 
