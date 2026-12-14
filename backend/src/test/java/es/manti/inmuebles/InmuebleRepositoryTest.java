@@ -213,10 +213,10 @@ class InmuebleRepositoryTest {
         List<InmuebleResumen> pagina1 = repository.listar(filtros, InmuebleOrden.CREADO_DESC, null, 2);
         InmuebleResumen ultima = pagina1.get(pagina1.size() - 1);
         List<InmuebleResumen> pagina2 = repository.listar(filtros, InmuebleOrden.CREADO_DESC,
-                new InmuebleCursor(InmuebleOrden.CREADO_DESC, ultima.createdAt(), null, ultima.id()), 2);
+                new InmuebleCursor(InmuebleOrden.CREADO_DESC, ultima.createdAt(), null, ultima.id(), 1), 2);
         InmuebleResumen ultima2 = pagina2.get(pagina2.size() - 1);
         List<InmuebleResumen> pagina3 = repository.listar(filtros, InmuebleOrden.CREADO_DESC,
-                new InmuebleCursor(InmuebleOrden.CREADO_DESC, ultima2.createdAt(), null, ultima2.id()), 2);
+                new InmuebleCursor(InmuebleOrden.CREADO_DESC, ultima2.createdAt(), null, ultima2.id(), 2), 2);
 
         assertThat(pagina1).hasSize(2);
         assertThat(pagina2).hasSize(2);
@@ -226,6 +226,36 @@ class InmuebleRepositoryTest {
         pagina2.forEach(f -> ids.add(f.id()));
         pagina3.forEach(f -> ids.add(f.id()));
         assertThat(ids).hasSize(5).doesNotHaveDuplicates();
+    }
+
+    /** Issue #19: el keyset del orden {@code createdAt,asc} (más antiguo primero). */
+    @Test
+    void listar_conCursorCreadoAsc_keysetNoSeSolapaNiOmiteFilas() {
+        String municipio = municipioPrueba();
+        InmuebleFiltros filtros = new InmuebleFiltros(null, null, municipio,
+                null, null, null, null);
+        for (int i = 1; i <= 5; i++) {
+            crear(municipio, "it-" + i, String.valueOf(100000 + i * 1000));
+        }
+
+        List<InmuebleResumen> pagina1 = repository.listar(filtros, InmuebleOrden.CREADO_ASC, null, 2);
+        InmuebleResumen ultima = pagina1.get(pagina1.size() - 1);
+        List<InmuebleResumen> pagina2 = repository.listar(filtros, InmuebleOrden.CREADO_ASC,
+                new InmuebleCursor(InmuebleOrden.CREADO_ASC, ultima.createdAt(), null, ultima.id(), 1), 2);
+        InmuebleResumen ultima2 = pagina2.get(pagina2.size() - 1);
+        List<InmuebleResumen> pagina3 = repository.listar(filtros, InmuebleOrden.CREADO_ASC,
+                new InmuebleCursor(InmuebleOrden.CREADO_ASC, ultima2.createdAt(), null, ultima2.id(), 2), 2);
+
+        assertThat(pagina1).hasSize(2);
+        assertThat(pagina2).hasSize(2);
+        assertThat(pagina3).hasSize(1);
+        List<Long> ids = new java.util.ArrayList<>();
+        pagina1.forEach(f -> ids.add(f.id()));
+        pagina2.forEach(f -> ids.add(f.id()));
+        pagina3.forEach(f -> ids.add(f.id()));
+        assertThat(ids).hasSize(5).doesNotHaveDuplicates();
+        // En orden ascendente el id más bajo (el más antiguo) viene primero.
+        assertThat(ids).isSorted();
     }
 
     // ------------------------------------------------------------------

@@ -1,14 +1,15 @@
 package es.manti.inmuebles.api;
 
 import es.manti.inmuebles.api.dto.InmuebleMapper;
-import es.manti.inmuebles.api.dto.InmueblePage;
 import es.manti.inmuebles.api.dto.InmuebleResponse;
+import es.manti.inmuebles.api.dto.InmuebleSummary;
 import es.manti.inmuebles.application.BusquedaInmuebleService;
 import es.manti.inmuebles.application.BusquedaInmueblesCommand;
 import es.manti.inmuebles.application.DetalleInmueble;
 import es.manti.inmuebles.application.ListadoInmuebles;
 import es.manti.inmuebles.domain.EstadoInmueble;
 import es.manti.inmuebles.domain.TipoInmueble;
+import es.manti.shared.pagination.CursorPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -66,8 +67,13 @@ public class InmuebleController {
 
     @GetMapping
     @Operation(summary = "Lista inmuebles con filtros y paginación por cursor",
-            description = "Orden por defecto `created_at DESC, id DESC` (o `sort=precio_asc|precio_desc`). "
-                    + "La paginación es keyset: pase `nextCursor` como `cursor` para la página siguiente. "
+            description = "Envelope `{content, page, totalElements, totalPages, nextCursor}`. "
+                    + "Orden por defecto `created_at DESC, id DESC`; con `sort` el formato es "
+                    + "`campo,direccion` (`precio,asc`, `precio,desc`, `createdAt,asc`, "
+                    + "`createdAt,desc`). "
+                    + "La paginación es keyset: pase `nextCursor` como `cursor` para la página "
+                    + "siguiente; `page` es el índice (0-based) de la página devuelta. "
+                    + "`totalElements`/`totalPages` sólo viajan en la primera página. "
                     + "`limit` se acota a 1..50 (20 por defecto).")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Página de inmuebles "
@@ -77,16 +83,18 @@ public class InmuebleController {
                             schema = @Schema(type = "string", example = "W/\"7a3b2c1d\""))),
             @ApiResponse(responseCode = "304", description = "El cliente envió "
                     + "`If-None-Match` y el body no cambió (sin cuerpo)"),
-            @ApiResponse(responseCode = "400", description = "Cursor, sort, rango de filtros (precioMin>precioMax, "
-                    + "precios negativos, habitacionesMin<0) o valor de parámetro no admitido "
-                    + "(p. ej. estado=XYZ, limit=abc): ProblemDetail con errors:[{field, message}]",
+            @ApiResponse(responseCode = "400", description = "Cursor, sort (formato "
+                    + "`campo,direccion` distinto de los valores admitidos), rango de filtros "
+                    + "(precioMin>precioMax, precios negativos, habitacionesMin<0) o valor de "
+                    + "parámetro no admitido (p. ej. estado=XYZ, limit=abc): ProblemDetail con "
+                    + "errors:[{field, message}]",
                     content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
             @ApiResponse(responseCode = "429", description = "Demasiadas peticiones (rate limit por IP; "
                     + "issue #22 — el listado es anónimo y sin límite un cliente podría forzar "
                     + "COUNT + ILIKE en cada request)",
                     content = @Content(schema = @Schema(implementation = ProblemDetail.class)))})
     @SecurityRequirements   // endpoint público: security: [] en la spec
-    public ResponseEntity<InmueblePage> listar(
+    public ResponseEntity<CursorPage<InmuebleSummary>> listar(
             @Parameter(description = "Estado comercial (VENTA o ALQUILER)")
             @RequestParam(required = false) EstadoInmueble estado,
             @Parameter(description = "Tipo de inmueble (PISO, CASA, ATICO, DUPLEX, ESTUDIO, LOCAL, TERRENO)")
@@ -103,7 +111,9 @@ public class InmuebleController {
             @RequestParam(required = false) Boolean destacado,
             @Parameter(description = "Cursor opaco de la página anterior (base64); ausente en la primera página")
             @RequestParam(required = false) String cursor,
-            @Parameter(description = "Orden: precio_asc o precio_desc (por defecto, más recientes)")
+            @Parameter(description = "Orden en formato `campo,direccion`: precio,asc | "
+                    + "precio,desc | createdAt,asc | createdAt,desc (por defecto, "
+                    + "created_at desc)")
             @RequestParam(required = false) String sort,
             @Parameter(description = "Tamaño de página, 1..50 (20 por defecto)")
             @RequestParam(name = "limit", defaultValue = "20") int limit) {

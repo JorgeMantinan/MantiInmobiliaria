@@ -62,21 +62,26 @@ public class BusquedaInmuebleService {
         List<InmuebleResumen> contenido = hayMasPaginas
                 ? List.copyOf(candidatas.subList(0, limite))
                 : candidatas;
+        int pagina = cursor == null ? 0 : cursor.pagina();
         String cursorSiguiente = hayMasPaginas
-                ? codificarCursor(orden, contenido.get(contenido.size() - 1))
+                ? codificarCursor(orden, contenido.get(contenido.size() - 1), pagina + 1)
                 : null;
         // El total sólo se pide en la primera página y pasa por la caché
         // Caffeine (issue #27): misma clave de filtros = COUNT una sola vez
         // hasta TTL o escritura de inmueble; el contrato no cambia.
         Long totalElements = cursor == null ? conteoCache.contar(filtros) : null;
+        Long totalPaginas = totalElements == null
+                ? null
+                : (totalElements + limite - 1) / limite;
         // Galería de la página en UNA query agrupada (sin N+1): sólo se piden
         // los ids que acaban de llegar y los que no tienen filas no aparecen
         // en el mapa (el mapper les pinta totalFotos = 0).
         List<Long> ids = contenido.stream().map(InmuebleResumen::id).toList();
         Map<Long, Integer> fotos = ids.isEmpty() ? Map.of() : media.contarPorInmueble(ids);
-        log.debug("Listado de inmuebles: {} filas, orden {}, hayMas={}",
-                contenido.size(), orden, hayMasPaginas);
-        return new ListadoInmuebles(contenido, cursorSiguiente, totalElements, fotos);
+        log.debug("Listado de inmuebles: {} filas, página {}, orden {}, hayMas={}",
+                contenido.size(), pagina, orden, hayMasPaginas);
+        return new ListadoInmuebles(contenido, pagina, cursorSiguiente, totalElements,
+                totalPaginas, fotos);
     }
 
     /**
@@ -111,9 +116,12 @@ public class BusquedaInmuebleService {
         }
     }
 
-    private static String codificarCursor(InmuebleOrden orden, InmuebleResumen ultima) {
+    private static String codificarCursor(InmuebleOrden orden, InmuebleResumen ultima,
+                                          int paginaSiguiente) {
         return orden.porPrecio()
-                ? new InmuebleCursor(orden, null, ultima.precio(), ultima.id()).codificar()
-                : new InmuebleCursor(orden, ultima.createdAt(), null, ultima.id()).codificar();
+                ? new InmuebleCursor(orden, null, ultima.precio(), ultima.id(), paginaSiguiente)
+                        .codificar()
+                : new InmuebleCursor(orden, ultima.createdAt(), null, ultima.id(), paginaSiguiente)
+                        .codificar();
     }
 }

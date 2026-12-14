@@ -5,6 +5,7 @@ import es.manti.swipes.application.ListadoSwipe;
 import es.manti.swipes.application.SwipeResultado;
 import es.manti.swipes.domain.DecisionSwipe;
 import es.manti.swipes.domain.InmuebleSwipeResumen;
+import es.manti.shared.pagination.CursorPage;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
@@ -40,6 +41,8 @@ public interface SwipeMapper {
     List<InmuebleSummary> toSummaries(List<InmuebleSwipeResumen> filas);
 
     @Mapping(target = "content", source = "contenido")
+    @Mapping(target = "page", source = "pagina")
     @Mapping(target = "nextCursor", source = "cursorSiguiente")
-    SwipePage toPage(ListadoSwipe listado);
+    @Mapping(target = "totalPages", source = "totalPaginas")
+    CursorPage<InmuebleSummary> toPage(ListadoSwipe listado);
 }
