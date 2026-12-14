@@ -61,6 +61,11 @@ class SolicitudIdempotenciaCarreraTest {
         jdbc.update(
                 "INSERT INTO solicitudes_idempotencia (clave, solicitud_id, codigo) VALUES (?, ?, 201)",
                 clave, ganadora);
+        // Profesional ACTIVO para que la perdedora SÍ encole un aviso: si su
+        // transacción no hiciera rollback, el total de la tabla crecería.
+        FixturesProfesionales.profesional(jdbc,
+                "it-pro-carrera-" + UUID.randomUUID() + "@example.com", "ACTIVO", "fontanero");
+        int outboxAntes = contarOutbox();
 
         // La primera lectura sale vacía: la otra petición commitea DESPUÉS.
         AtomicBoolean primeraLectura = new AtomicBoolean(true);
@@ -77,20 +82,30 @@ class SolicitudIdempotenciaCarreraTest {
         assertThat(alta.solicitud().getId()).isEqualTo(ganadora);
         assertThat(alta.codigo()).isEqualTo(201);
 
-        // …y la perdedora hizo rollback completo: ni su solicitud ni sus
-        // avisos del outbox se han quedado en BD.
+        // …y la perdedora hizo rollback completo: ni su solicitud ni sus avisos
+        // se han quedado en BD. Se compara el total de outbox ANTES y DESPUÉS
+        // de la carrera, que es lo que puede moverse: la perdedora habría
+        // encolado 1 aviso si su transacción no se revertiera.
+        //
+        // (Contar sólo los avisos de la ganadora —lo que había— era una
+        // aserción VACÍA: esa fila se inserta directamente con SQL y nunca
+        // tiene avisos. Tampoco sirve el `LEFT JOIN … WHERE s.id IS NULL` de
+        // la review: la FK `fk_notificaciones_outbox_solicitud` es
+        // ON DELETE CASCADE, así que la BD no admite filas huérfanas y el
+        // resultado sería 0 siempre.)
         Integer solicitudes = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM solicitudes WHERE email_contacto = ?", Integer.class, email);
         assertThat(solicitudes).isEqualTo(1);
-        Integer avisos = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM notificaciones_outbox WHERE solicitud_id = ?",
-                Integer.class, ganadora);
-        assertThat(avisos).isZero();
+        assertThat(contarOutbox()).isEqualTo(outboxAntes);
     }
 
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
+
+    private int contarOutbox() {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM notificaciones_outbox", Integer.class);
+    }
 
     /** Mismo contenido que {@code FixturesProfesionales.solicitud(email, "fontanero")}. */
     private static NuevaSolicitudCommand comando(String email) {
