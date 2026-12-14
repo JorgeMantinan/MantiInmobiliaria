@@ -20,6 +20,12 @@ import java.util.Base64;
  * se rechazan con 400: el formato del cursor es opaco y el contrato de la API
  * aún no estaba congelado.</p>
  *
+ * <p>El segmento {@code pagina} es SÓLO INFORMATIVO para el envelope: viaja en
+ * base64url sin firmar y el predicado keyset se construye únicamente con
+ * {@code valor|id} (más el ámbito, que también se valida al decodificar) —
+ * manipularlo sólo cambiaría el número de página que se reporta al cliente,
+ * nunca las filas devueltas.</p>
+ *
  * @param ambito   listado que emitió el cursor (de coincidir con el actual)
  * @param creadoEn clave temporal: {@code created_at} del inmueble (deck) o
  *                 {@code creado_en} del swipe (favoritos)
