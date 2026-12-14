@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -72,11 +73,14 @@ public class SolicitudController {
                     content = @Content(schema = @Schema(implementation = ProblemDetail.class)))})
     public ResponseEntity<SolicitudResponse> crear(
             @Valid @RequestBody SolicitudCreateRequest request,
-            @Parameter(description = "Clave opcional de idempotencia (entre 16 y 64 caracteres): "
-                    + "la misma clave devuelve la respuesta original en vez de duplicar la solicitud",
+            @Parameter(description = "Clave opcional de idempotencia (entre 16 y 64 caracteres, "
+                    + "sin espacios en blanco): la misma clave devuelve la respuesta original "
+                    + "en vez de duplicar la solicitud",
                     in = ParameterIn.HEADER)
             @RequestHeader(name = "Idempotency-Key", required = false)
             @Size(min = 16, max = 64, message = "debe tener entre 16 y 64 caracteres")
+            @Pattern(regexp = "\\S{16,64}",
+                    message = "debe tener entre 16 y 64 caracteres sin espacios en blanco")
             String claveIdempotencia) {
         AltaSolicitud alta = service.crear(mapper.toCommand(request), claveIdempotencia);
         return ResponseEntity

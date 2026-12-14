@@ -104,6 +104,25 @@ class SolicitudIdempotenciaTest {
                 .andExpect(jsonPath("$.title").value("Validación fallida"));
     }
 
+    /**
+     * Review PR135 (Bajo): {@code @Size(min=16)} sólo mira la LONGITUD, así
+     * que 16 espacios pasaban la validación y luego {@code isBlank()} dejaba
+     * la idempotencia apagada en silencio. {@code @Pattern(\\S{16,64})}
+     * exige caracteres no-blancos.
+     */
+    @Test
+    void crear_conClaveDe16Espacios_devuelve400ConErrors() throws Exception {
+        mockMvc.perform(post("/api/v1/solicitudes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Idempotency-Key", " ".repeat(16))
+                        .content(cuerpoValido()))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Validación fallida"))
+                .andExpect(jsonPath("$.errors[0].field").value("claveIdempotencia"))
+                .andExpect(jsonPath("$.errors[0].message").value("valor inválido"));
+    }
+
     @Test
     void crear_conGremioInexistente_noDejaNiSolicitudNiClaveHuerfana() throws Exception {
         String cuerpo = cuerpoValido()

@@ -249,13 +249,15 @@ paths:
       parameters:
       - name: Idempotency-Key
         in: header
-        description: "Clave opcional de idempotencia (entre 16 y 64 caracteres):\
-          \ la misma clave devuelve la respuesta original en vez de duplicar la solicitud"
+        description: "Clave opcional de idempotencia (entre 16 y 64 caracteres,\
+          \ sin espacios en blanco): la misma clave devuelve la respuesta original\
+          \ en vez de duplicar la solicitud"
         required: false
         schema:
           type: string
           maxLength: 64
           minLength: 16
+          pattern: '\\S{16,64}'
       requestBody:
         content:
           application/json:
