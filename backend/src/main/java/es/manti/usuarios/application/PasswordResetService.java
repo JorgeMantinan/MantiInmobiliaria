@@ -165,7 +165,8 @@ public class PasswordResetService {
                     // Se publica DENTRO de la transacción a propósito: el listener
                     // AFTER_COMMIT sólo se dispara si el commit tiene éxito (una
                     // fila borrada en rollback no debe generar un email fantasma).
-                    eventos.publishEvent(new EnlacePasswordReset(vigente.getEmail(), token));
+                    eventos.publishEvent(new EnlacePasswordReset(
+                            vigente.getId(), vigente.getEmail(), token));
                 }
                 return true;
             }));

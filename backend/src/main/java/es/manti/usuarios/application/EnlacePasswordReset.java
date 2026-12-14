@@ -7,12 +7,17 @@ package es.manti.usuarios.application;
  *
  * <p>Se publica SÓLO dentro de la transacción de emisión y SÓLO si
  * {@code auth.password-reset.sync=false}; el listener
- * {@link PasswordResetEmailSender} lo consume en el executor acotado
- * {@code passwordResetEmail} después del commit (skill microservicios:
+ * {@link PasswordResetEmailSender} lo consume tras el commit y lo encola en
+ * el executor acotado {@code passwordResetEmail} (skill microservicios:
  * efectos externos siempre tras el commit y fuera de la transacción).</p>
  *
- * @param email email del destinatario (la cuenta ya existe y tiene password)
- * @param token token OPACO en claro; en BD sólo vive su hash SHA-256
+ * <p>{@code usuarioId} viaja en el evento (issue #66): si el executor está
+ * lleno y rechaza la entrega, el listener puede retirar el token recién
+ * creado para no bloquear el reintento del usuario con el cooldown.</p>
+ *
+ * @param usuarioId identificador de la cuenta que pidió el enlace
+ * @param email     email del destinatario (la cuenta ya existe y tiene password)
+ * @param token     token OPACO en claro; en BD sólo vive su hash SHA-256
  */
-public record EnlacePasswordReset(String email, String token) {
+public record EnlacePasswordReset(Long usuarioId, String email, String token) {
 }
