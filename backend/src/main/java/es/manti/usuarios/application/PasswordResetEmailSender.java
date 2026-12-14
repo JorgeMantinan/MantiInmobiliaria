@@ -3,14 +3,19 @@ package es.manti.usuarios.application;
 import es.manti.shared.notificaciones.EmailNotificadorPort;
 import es.manti.shared.notificaciones.Emails;
 import es.manti.shared.notificaciones.NotificacionesProperties;
+import es.manti.usuarios.domain.PasswordResetTokenRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Async;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
  * Envío del enlace de restablecimiento de contraseña (issue #57, revisión del
@@ -21,14 +26,23 @@ import java.time.Duration;
  *   <li><b>asíncrono (producción, por defecto)</b>: el servicio publica
  *       {@link EnlacePasswordReset} dentro de la transacción que crea el
  *       token; este listener se dispara SÓLO tras el commit
- *       ({@link TransactionalEventListener}) y en el executor acotado
- *       {@code passwordResetEmail} ({@link Async}) — el 202 del endpoint no
- *       espera a Brevo y cierra el oráculo de timing;</li>
+ *       ({@link TransactionalEventListener}) y entrega el envío al executor
+ *       acotado {@code passwordResetEmail} — el 202 del endpoint no espera a
+ *       Brevo y cierra el oráculo de timing;</li>
  *   <li><b>síncrono ({@code auth.password-reset.sync=true}, perfil de
  *       test)</b>: el servicio llama a {@link #enviar} en línea para que los
  *       tests puedan verificar el envío con el mock del puerto sin carreras
  *       de hilos.</li>
  * </ul>
+ *
+ * <p>La entrega al executor es MANUAL (issue #66, antes {@code @Async}):
+ * cuando la cola está llena, la {@code AbortPolicy} lanza
+ * {@link RejectedExecutionException} en el propio hilo del listener y aquí
+ * se puede absorber. Con {@code @Async} la rechaza quedaba sólo como ERROR
+ * de log dentro de {@code afterCompletion} —Spring la captura— y el token
+ * creado sobreviviría bloqueando el reintento con el cooldown. La
+ * {@code CallerRunsPolicy} anterior no valía tampoco: ejecutaba el email en
+ * el hilo de la petición y reabría el oráculo de timing.</p>
  *
  * <p>El envío ocurre SIEMPRE fuera de transacción y con los timeouts del
  * cliente de notificaciones (3 s/5 s). Un fallo del proveedor se loguea (con
@@ -44,15 +58,45 @@ public class PasswordResetEmailSender {
     private final EmailNotificadorPort correo;
     private final NotificacionesProperties notificaciones;
     private final PasswordResetProperties properties;
+    /** Mismo nombre que el bean: Spring resuelve el executor por nombre. */
+    private final ThreadPoolTaskExecutor passwordResetEmail;
+    private final PasswordResetTokenRepository tokens;
+    private final PlatformTransactionManager gestorTransacciones;
 
     /**
      * Camino ASÍNCRONO: listener del evento de emisión. Se ejecuta tras el
-     * commit, en el executor {@code passwordResetEmail}, sin transacción.
+     * commit y SÓLO encola la tarea en el executor, sin transacción.
      */
-    @Async("passwordResetEmail")
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void enviarAsincrono(EnlacePasswordReset evento) {
-        enviar(evento.email(), evento.token());
+        try {
+            passwordResetEmail.execute(() -> enviar(evento.email(), evento.token()));
+        } catch (RejectedExecutionException colaLlena) {
+            // Cola llena (flood de forgot o proveedor lento): el token YA está
+            // commitado, así que se RETIRA para que el usuario pueda pedir
+            // otro enlace en cuanto se libre la cola (sin él, el cooldown lo
+            // bloquearía hasta el TTL). El endpoint ya respondió 202 y no
+            // espera a Brevo; el descarte queda en el log con un warn.
+            log.warn("Cola del executor de restablecimiento llena: enlace no encolado para el "
+                    + "usuario {}; se retira el token para permitir reintento", evento.usuarioId());
+            retirarTokenEnNuevaTransaccion(evento.usuarioId());
+        }
+    }
+
+    /**
+     * Retirada del token en transacción PROPIA ({@code REQUIRES_NEW}): este
+     * listener corre dentro de {@code afterCompletion} de la transacción que
+     * creó el token, cuyos recursos siguen ligados al hilo — con
+     * {@code REQUIRED} la plantilla se uniría a esa transacción YA cerrada y
+     * el DELETE fallaría con "No active transaction" (issue #66).
+     */
+    private void retirarTokenEnNuevaTransaccion(Long usuarioId) {
+        TransactionTemplate enNueva = new TransactionTemplate(gestorTransacciones);
+        enNueva.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        enNueva.execute(estado -> {
+            tokens.eliminarTodosDeUsuario(usuarioId);
+            return null;
+        });
     }
 
     /**

@@ -107,6 +107,14 @@ public class PasswordResetService {
      * {@link PasswordResetEmailSender#enviar}, común a ambos caminos. Si la
      * cuenta se borra en la ventana entre la lectura y la transacción, se
      * aborta sin enviar y sin 404 (mismo 202).</p>
+     *
+     * <p><b>Cooldown sin TOCTOU (issue #66).</b> La comprobación de enlace
+     * vigente se hace DOS veces: una rápida fuera de transacción (evita
+     * abrirla) y la AUTORITATIVA dentro de la transacción, tras bloquear la
+     * fila del usuario con {@code SELECT ... FOR UPDATE}. Sin ese bloqueo,
+     * dos peticiones concurrentes de la misma cuenta superaban ambas la
+     * comprobación previa y la segunda borraba y reemitía el enlace de la
+     * primera (doble email al proveedor).</p>
      */
     public void solicitar(String email) {
         String normalizado = normalizar(email);
@@ -121,17 +129,31 @@ public class PasswordResetService {
             // Cooldown (revisión del PR #64): ya hay un enlace vivo para esta
             // cuenta; NO se borra ni se reenvía (el usuario que perdió el
             // primer email conserva su enlace y no se spamea el proveedor).
-            // El 202 del endpoint es idéntico al de una emisión nueva.
+            // Comprobación RÁPIDA fuera de transacción: evita abrirla si no
+            // hace falta; la autoritativa está DENTRO de la transacción.
             log.debug("Restablecimiento solicitado con enlace vigente para el usuario {}: "
                     + "sin reenvío", usuario.getId());
             return;
         }
         String token = generar();
+        boolean creado;
         try {
-            transaccion.execute(estado -> {
-                // Relectura en transacción: si la cuenta se borra aquí, no se emite token.
-                Usuario vigente = usuarios.findById(usuario.getId())
+            creado = Boolean.TRUE.equals(transaccion.execute(estado -> {
+                // Bloqueo de fila del usuario (issue #66): dos forgot
+                // concurrentes se serializan AQUÍ, no en la comprobación
+                // previa (TOCTOU: sin el bloqueo, la segunda petición no
+                // veía el enlace que la primera aún no había commitado y
+                // reenviaba — borrando además el enlace vigente).
+                Usuario vigente = usuarios.buscarConBloqueoPorId(usuario.getId())
                         .orElseThrow(UsuarioNoEncontradoException::new);
+                // Cooldown AUTORITATIVO dentro de la transacción: con el
+                // usuario bloqueado, si otra petición acaba de emitir un
+                // enlace, este camino no crea ni envía otro (mismo 202).
+                if (tokens.existeVigentePara(vigente.getId(), Instant.now())) {
+                    log.debug("Restablecimiento concurrente resuelto en carrera: el usuario {} "
+                            + "ya tiene enlace vigente, sin reenvío", vigente.getId());
+                    return false;
+                }
                 // Un solo enlace vivo por cuenta: los anteriores (usados o caducados) caen.
                 tokens.eliminarTodosDeUsuario(vigente.getId());
                 PasswordResetToken fila = new PasswordResetToken();
@@ -143,10 +165,11 @@ public class PasswordResetService {
                     // Se publica DENTRO de la transacción a propósito: el listener
                     // AFTER_COMMIT sólo se dispara si el commit tiene éxito (una
                     // fila borrada en rollback no debe generar un email fantasma).
-                    eventos.publishEvent(new EnlacePasswordReset(vigente.getEmail(), token));
+                    eventos.publishEvent(new EnlacePasswordReset(
+                            vigente.getId(), vigente.getEmail(), token));
                 }
-                return null;
-            });
+                return true;
+            }));
         } catch (UsuarioNoEncontradoException carrera) {
             // Bajo (revisión del PR #64): la cuenta se dio de baja entre la
             // lectura inicial y la relectura en transacción. Sin 404 — sería
@@ -154,6 +177,10 @@ public class PasswordResetService {
             // enviar y el 202 del endpoint sigue siendo el mismo.
             log.debug("Restablecimiento abortado en carrera: la cuenta {} ya no existe",
                     Emails.mascarar(normalizado));
+            return;
+        }
+        if (!creado) {
+            // Otra petición ganó la carrera del cooldown: ni envío ni token.
             return;
         }
         if (properties.sync()) {

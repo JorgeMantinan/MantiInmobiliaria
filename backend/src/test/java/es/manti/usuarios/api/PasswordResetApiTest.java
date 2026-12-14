@@ -310,6 +310,47 @@ class PasswordResetApiTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    /**
+     * Residuo CONOCIDO de la ventana de gracia (issue #16, review de
+     * seguridad PR #137): tras un reset y un relogin RÁPIDO, el token
+     * emitido en el relogin se crea DESPUÉS del {@code rotated_at} del token
+     * replayado y está activo — cumple el "sucesor cronológico" que exige la
+     * condición 3 y la gracia CONCEDE el replay (200). Sin una columna
+     * {@code family_id} (fuera de alcance) no se distingue de la segunda
+     * pestaña; este test deja el comportamiento cubierto y documentado para
+     * que cualquier endurecimiento futuro lo haga fallar de forma visible.
+     */
+    @Test
+    void reset_yReloginRapido_replayDelTokenRotado_enLaVentana_sePerdona_residualConocido() throws Exception {
+        String email = emailNuevo();
+        // A rota a B (rotated_at = T0) y B queda activa.
+        CookieFamily familia = registrarYRefrescar(email);
+
+        // Reset de contraseña: revoca TODA la familia (A y B).
+        String token = pedirEnlace(email);
+        mockMvc.perform(post(RESET)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"token":"%s","password":"%s"}
+                                """.formatted(token, PASSWORD_NUEVA)))
+                .andExpect(status().isNoContent());
+
+        // Relogin inmediato: emite C, creado DESPUÉS de T0 y activo.
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","password":"%s"}
+                                """.formatted(email, PASSWORD_NUEVA)))
+                .andExpect(status().isOk());
+
+        // Replay de A dentro de la ventana: C es un sucesor cronológico
+        // activo → la gracia concede (RESIDUAL, ver javadoc).
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(familia.original())
+                        .header("X-Requested-With", "XMLHttpRequest"))
+                .andExpect(status().isOk());
+    }
+
     @Test
     void reset_tokenReusado_devuelve400ConTokenInvalido() throws Exception {
         String email = emailNuevo();

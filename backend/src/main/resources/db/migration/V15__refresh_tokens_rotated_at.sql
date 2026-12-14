@@ -1,0 +1,22 @@
+-- issue #16 — ventana de gracia en la rotación del refresh token (multi-pestaña).
+--
+-- Dos peticiones de refresh casi simultáneas (dos pestañas) presentan la MISMA
+-- cookie: la primera rota el token y la segunda vería un token ya revocado.
+-- Antes eso revocaba toda la familia (logout total de todos los dispositivos);
+-- con la ventana de gracia la segunda petición se acepta si la rotación acaba
+-- de ocurrir y la sesión sigue viva.
+--
+-- rotated_at se rellena SÓLO cuando la fila cae por ROTACIÓN
+-- (RefreshTokenService.validarYRotar). El logout y el reset de contraseña
+-- revocan sin tocarlo, así que:
+--   * rotated_at NOT NULL = "el inmediatamente anterior al rotado" (candidato
+--     a gracia dentro del margen auth.jwt.refresh-grace-window);
+--   * rotated_at IS NULL = revocación por logout/reset → NUNCA hay gracia.
+--
+-- Filas antiguas (previas a esta migración) quedan con rotated_at NULL: el
+-- reuso de un token rotado antes del despliegue sigue cayendo en la
+-- revocación completa, que es el comportamiento conservador.
+--
+-- La comprobación de "¿sigue viva la sesión?" (existsByUsuarioIdAndRevokedFalse)
+-- la cubre el índice parcial idx_refresh_tokens_usuario_activo (V12).
+ALTER TABLE refresh_tokens ADD COLUMN rotated_at timestamptz;

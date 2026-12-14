@@ -44,9 +44,12 @@ server:
   # ForwardedHeaderFilter y confía en X-Forwarded-For/-Proto/-Host.
   #
   # La variable FORWARD_HEADERS_STRATEGY ya está en Vercel (la reescribe el
-  # edge); se expone por si hay que apagarla con 'none' sin redeploy de código.
-  # OJO (issue #5): poner 'none' en prod RECHAZA el arranque
-  # (ForwardHeadersGuardConfig) — el rate limit y HSTS dependen de esto.
+  # edge) y sólo alimenta el DEFAULT de este placeholder. La palanca REAL para
+  # cambiar el valor efectivo sin redeploy es SERVER_FORWARD_HEADERS_STRATEGY:
+  # Spring Boot la bindea directamente a server.forward-headers-strategy con
+  # mayor precedencia que este fichero (issue #66). OJO (issue #5): poner
+  # 'none' en prod RECHAZA el arranque (ForwardHeadersGuardConfig) — el rate
+  # limit y HSTS dependen de esto.
   # El perfil base (dev/local) NO se toca: ahí no hay proxy y confiar en esas
   # cabeceras permitiría spoofing de IP.
   forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:framework}
