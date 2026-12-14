@@ -190,11 +190,27 @@ class InmuebleApiTest {
     void listado_sortNoAdmitido_devuelve400() throws Exception {
         mockMvc.perform(get("/api/v1/inmuebles").param("sort", "fecha"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.title").value("Parámetro inválido"));
-        // El formato viejo precio_asc se retira en la issue #19.
-        mockMvc.perform(get("/api/v1/inmuebles").param("sort", "precio_asc"))
-                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Parámetro inválido"))
                 .andExpect(jsonPath("$.errors[0].field").value("sort"));
+    }
+
+    /** Los valores del sort de la v1.3.0 siguen válidos (alias deprecados, issue #19). */
+    @Test
+    void listado_sortLegadoDeV130_devuelve200YOrdenaPorPrecio() throws Exception {
+        String municipio = municipioPrueba();
+        crear(municipio, "it-barato", "150000");
+        crear(municipio, "it-caro", "350000");
+
+        String cuerpo = mockMvc.perform(get("/api/v1/inmuebles")
+                        .param("municipio", municipio)
+                        .param("sort", "precio_asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andReturn().getResponse().getContentAsString();
+
+        List<BigDecimal> precios = preciosDe(cuerpo);
+        assertThat(precios.get(0)).isEqualByComparingTo("150000");
+        assertThat(precios.get(1)).isEqualByComparingTo("350000");
     }
 
     @Test

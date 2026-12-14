@@ -35,9 +35,18 @@ class InmuebleOrdenTest {
     }
 
     @Test
-    void desdeParametro_formatoViejoPrecioAsc_lanzaParametroInvalido() {
-        // Los valores precio_asc/precio_desc se retiran en la issue #19.
-        assertThatThrownBy(() -> InmuebleOrden.desdeParametro("precio_asc"))
+    void desdeParametro_valoresLegadosDeV130_seSiguenAdmitiendo() {
+        // v1.3.0 ya está cortado en master: los valores antiguos siguen
+        // respondiendo como alias deprecados (retirada en v1.4.0, issue #19).
+        assertThat(InmuebleOrden.desdeParametro("precio_asc")).isEqualTo(InmuebleOrden.PRECIO_ASC);
+        assertThat(InmuebleOrden.desdeParametro("precio_desc")).isEqualTo(InmuebleOrden.PRECIO_DESC);
+    }
+
+    @Test
+    void desdeParametro_formatoLegadoConDireccionDesconocida_lanzaParametroInvalido() {
+        // El alias deprecado sólo cubre precio_asc/precio_desc: el resto del
+        // formato viejo (campo_direccion) sigue siendo 400.
+        assertThatThrownBy(() -> InmuebleOrden.desdeParametro("fecha_asc"))
                 .isInstanceOf(ParametroInvalidoException.class)
                 .hasMessageContaining("campo,direccion");
     }

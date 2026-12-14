@@ -70,7 +70,8 @@ public class InmuebleController {
             description = "Envelope `{content, page, totalElements, totalPages, nextCursor}`. "
                     + "Orden por defecto `created_at DESC, id DESC`; con `sort` el formato es "
                     + "`campo,direccion` (`precio,asc`, `precio,desc`, `createdAt,asc`, "
-                    + "`createdAt,desc`). "
+                    + "`createdAt,desc`). Se toleran todavía los alias obsoletos "
+                    + "`precio_asc`/`precio_desc` de la v1.3.0 (retirada prevista en v1.4.0). "
                     + "La paginación es keyset: pase `nextCursor` como `cursor` para la página "
                     + "siguiente; `page` es el índice (0-based) de la página devuelta. "
                     + "`totalElements`/`totalPages` sólo viajan en la primera página. "
@@ -113,7 +114,8 @@ public class InmuebleController {
             @RequestParam(required = false) String cursor,
             @Parameter(description = "Orden en formato `campo,direccion`: precio,asc | "
                     + "precio,desc | createdAt,asc | createdAt,desc (por defecto, "
-                    + "created_at desc)")
+                    + "created_at desc). OBSOLETO desde la v1.3.0: `precio_asc` y "
+                    + "`precio_desc` se siguen admitiendo como alias y se retirarán en v1.4.0")
             @RequestParam(required = false) String sort,
             @Parameter(description = "Tamaño de página, 1..50 (20 por defecto)")
             @RequestParam(name = "limit", defaultValue = "20") int limit) {

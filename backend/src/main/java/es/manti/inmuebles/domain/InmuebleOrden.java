@@ -36,6 +36,20 @@ public enum InmuebleOrden {
         if (sort == null || sort.isBlank()) {
             return CREADO_DESC;
         }
+        String valor = sort.trim();
+        // Alias DEPRECADOS del formato v1.3.0 (`campo_direccion`): v1.3.0 ya
+        // está cortado en master, así que esas URLs existen fuera de este repo
+        // y se siguen admitiendo (issue #19); retirada prevista en v1.4.0.
+        // El formato canónico —el único documentado en la spec— es `campo,direccion`.
+        return switch (valor) {
+            case "precio_asc" -> PRECIO_ASC;
+            case "precio_desc" -> PRECIO_DESC;
+            default -> desdeCampoDireccion(valor);
+        };
+    }
+
+    /** Formato canónico {@code campo,direccion} (ver {@link #FORMATO}). */
+    private static InmuebleOrden desdeCampoDireccion(String sort) {
         String[] partes = sort.split(",", -1);
         if (partes.length != 2) {
             throw invalido();
