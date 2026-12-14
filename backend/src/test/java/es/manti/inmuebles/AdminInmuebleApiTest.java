@@ -20,6 +20,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -292,8 +294,170 @@ class AdminInmuebleApiTest {
     }
 
     // ------------------------------------------------------------------
+    // Listado admin (issues #21 y #79)
+    // ------------------------------------------------------------------
+
+    @Test
+    void listar_sinToken_devuelve401() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/inmuebles"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    @Test
+    void listar_comoUsuarioNormal_devuelve403() throws Exception {
+        String token = registrarUsuario();
+
+        mockMvc.perform(get("/api/v1/admin/inmuebles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.title").value("Acceso denegado"));
+    }
+
+    @Test
+    void listar_comoAdmin_devuelveEnvelopeConTotalesSiempre() throws Exception {
+        String municipio = municipioPrueba();
+        crearComoAdmin(municipio);
+        crearComoAdmin(municipio);
+
+        mockMvc.perform(get("/api/v1/admin/inmuebles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .param("municipio", municipio))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                // OFFSET: sin cursor que seguir (a diferencia del feed público).
+                .andExpect(jsonPath("$.nextCursor").value(nullValue()))
+                .andExpect(jsonPath("$.content[0].eliminadoEn").value(nullValue()))
+                .andExpect(jsonPath("$.content[0].totalFotos").isNumber())
+                .andExpect(jsonPath("$.content[0].titulo").value("it-piso de prueba"));
+    }
+
+    @Test
+    void listar_porDefecto_excluyeLosBorrados() throws Exception {
+        String municipio = municipioPrueba();
+        long borrado = crearComoAdmin(municipio);
+        crearComoAdmin(municipio);
+        eliminarComoAdmin(borrado);
+
+        // Sin incluyeEliminados sólo se ven los vigentes (como el público).
+        mockMvc.perform(get("/api/v1/admin/inmuebles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .param("municipio", municipio))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test
+    void listar_incluyeEliminados_muestraElBorradoConSuFecha() throws Exception {
+        String municipio = municipioPrueba();
+        long borrado = crearComoAdmin(municipio);
+        crearComoAdmin(municipio);
+        eliminarComoAdmin(borrado);
+
+        // Auditoría de borrados (issue #79): la fila vuelve con eliminadoEn.
+        mockMvc.perform(get("/api/v1/admin/inmuebles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .param("municipio", municipio)
+                        .param("incluyeEliminados", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[?(@.eliminadoEn != null)]", hasSize(1)))
+                .andExpect(jsonPath("$.content[?(@.id == " + borrado + ")].eliminadoEn")
+                        .isNotEmpty());
+    }
+
+    @Test
+    void listar_conPaginaYTamano_devuelveLaPaginaPedida() throws Exception {
+        String municipio = municipioPrueba();
+        crearComoAdmin(municipio);
+        crearComoAdmin(municipio);
+        crearComoAdmin(municipio);
+
+        mockMvc.perform(get("/api/v1/admin/inmuebles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .param("municipio", municipio)
+                        .param("page", "0")
+                        .param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2));
+
+        mockMvc.perform(get("/api/v1/admin/inmuebles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .param("municipio", municipio)
+                        .param("page", "1")
+                        .param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2));
+
+        // Página más allá del final: vacía, pero los totales siguen siendo reales.
+        mockMvc.perform(get("/api/v1/admin/inmuebles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .param("municipio", municipio)
+                        .param("page", "9"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty())
+                .andExpect(jsonPath("$.totalElements").value(3));
+    }
+
+    @Test
+    void listar_conFiltrosEstadoYMunicipio_sóloDevuelveCoincidencias() throws Exception {
+        String municipio = municipioPrueba();
+        crearComoAdmin(municipio);
+        mockMvc.perform(post("/api/v1/admin/inmuebles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpoValido(municipio)
+                                .replace("\"estado\": \"VENTA\"", "\"estado\": \"ALQUILER\"")))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/v1/admin/inmuebles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .param("municipio", municipio)
+                        .param("estado", "ALQUILER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].estado").value("ALQUILER"));
+
+        mockMvc.perform(get("/api/v1/admin/inmuebles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .param("municipio", municipio)
+                        .param("estado", "VENTA"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].estado").value("VENTA"));
+    }
+
+    @Test
+    void listar_municipioMasLargoDe120_devuelve400() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/inmuebles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .param("municipio", "x".repeat(121)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").value("Validación fallida"))
+                .andExpect(jsonPath("$.errors[0].field").value("municipio"));
+    }
+
+    // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
+
+    /** Soft-delete vía la API (lo que hace el botón "Eliminar" del backoffice). */
+    private void eliminarComoAdmin(long id) throws Exception {
+        mockMvc.perform(delete("/api/v1/admin/inmuebles/{id}", id)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin()))
+                .andExpect(status().isNoContent());
+    }
 
     private String municipioPrueba() {
         return "It-" + UUID.randomUUID().toString().substring(0, 8);

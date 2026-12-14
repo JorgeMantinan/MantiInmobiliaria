@@ -2,6 +2,7 @@ package es.manti.inmuebles.infra.adapter;
 
 import es.manti.inmuebles.domain.EstadoInmueble;
 import es.manti.inmuebles.domain.Inmueble;
+import es.manti.inmuebles.domain.InmuebleAdminResumen;
 import es.manti.inmuebles.domain.InmuebleResumen;
 import es.manti.inmuebles.domain.TipoInmueble;
 import org.springframework.data.domain.Pageable;
@@ -221,6 +222,59 @@ public interface InmuebleJpaRepository extends JpaRepository<Inmueble, Long> {
             @Param("precioMax") BigDecimal precioMax,
             @Param("habitacionesMin") Short habitacionesMin,
             @Param("destacado") Boolean destacado);
+
+    // ------------------------------------------------------------------
+    // issues #21 y #79 — listado del backoffice (OFFSET + borrados opcional)
+    // ------------------------------------------------------------------
+
+    /**
+     * Proyección del listado admin: el mismo resumen que el público MÁS
+     * {@code eliminadoEn}, que es lo que hace auditable el soft-delete.
+     *
+     * <p>El filtro de borrados va como PARÁMETRO porque aquí sí se pueden
+     * incluir las filas con {@code eliminado_en}. A diferencia de las queries
+     * públicas —que van al índice parcial {@code WHERE eliminado_en IS NULL}—
+     * este predicado con parámetro no lo aprovecha: es el precio de poder
+     * auditar los borrados, y el volumen del backoffice es corto (OFFSET sobre
+     * páginas pequeñas, skill api-rest).</p>
+     */
+    String RESUMEN_ADMIN = """
+            SELECT new es.manti.inmuebles.domain.InmuebleAdminResumen(
+                i.id, i.titulo, i.precio, i.tipo, i.estado, i.superficieM2,
+                i.habitaciones, i.banios, i.municipio, i.provincia, i.imagenUrl,
+                i.destacado, i.lat, i.lng, i.createdAt, i.eliminadoEn)
+            FROM Inmueble i
+            WHERE (:incluyeEliminados = true OR i.eliminadoEn IS NULL)
+            """;
+
+    @Query(RESUMEN_ADMIN + FILTROS + """
+            ORDER BY i.createdAt DESC, i.id DESC
+            """)
+    List<InmuebleAdminResumen> listarAdmin(
+            @Param("estado") EstadoInmueble estado,
+            @Param("tipo") TipoInmueble tipo,
+            @Param("municipioPatron") String municipioPatron,
+            @Param("precioMin") BigDecimal precioMin,
+            @Param("precioMax") BigDecimal precioMax,
+            @Param("habitacionesMin") Short habitacionesMin,
+            @Param("destacado") Boolean destacado,
+            @Param("incluyeEliminados") boolean incluyeEliminados,
+            Pageable pageable);
+
+    @Query("""
+            SELECT COUNT(i)
+            FROM Inmueble i
+            WHERE (:incluyeEliminados = true OR i.eliminadoEn IS NULL)
+            """ + FILTROS)
+    long contarAdmin(
+            @Param("estado") EstadoInmueble estado,
+            @Param("tipo") TipoInmueble tipo,
+            @Param("municipioPatron") String municipioPatron,
+            @Param("precioMin") BigDecimal precioMin,
+            @Param("precioMax") BigDecimal precioMax,
+            @Param("habitacionesMin") Short habitacionesMin,
+            @Param("destacado") Boolean destacado,
+            @Param("incluyeEliminados") boolean incluyeEliminados);
 
     // ------------------------------------------------------------------
     // issue #96 — alertas de búsqueda

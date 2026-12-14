@@ -49,5 +49,23 @@ public interface InmuebleRepository {
      */
     Optional<Inmueble> porIdIncluyendoEliminados(Long id);
 
+    /**
+     * Página OFFSET del listado del backoffice (issues #21 y #79): orden
+     * {@code created_at DESC, id DESC} y filtro opcional de borrados. A
+     * diferencia del feed público aquí SÍ se usa OFFSET (skill api-rest:
+     * los listados admin son páginas cortas y accesibles).
+     *
+     * @param filtros           filtros opcionales (nulos = sin filtrar)
+     * @param incluyeEliminados {@code true} ⇒ también las filas con
+     *                          {@code eliminado_en} (auditoría de borrados)
+     * @param pagina            índice de página, 0-based
+     * @param tamano            filas por página (ya acotado por el servicio)
+     */
+    List<InmuebleAdminResumen> listarAdmin(InmuebleFiltros filtros, boolean incluyeEliminados,
+                                           int pagina, int tamano);
+
+    /** Total de filas que cumplen los filtros del listado admin (sin cursor). */
+    long contarAdmin(InmuebleFiltros filtros, boolean incluyeEliminados);
+
     Inmueble guardar(Inmueble inmueble);
 }
