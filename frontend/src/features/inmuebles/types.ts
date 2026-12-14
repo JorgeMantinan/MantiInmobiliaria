@@ -1,6 +1,6 @@
 /**
  * DTOs de `GET /api/v1/inmuebles` ajustados EXACTOS a `docs/openapi/openapi.yaml`
- * (`InmuebleSummary`, `InmuebleResponse`, `InmueblePage`).
+ * (`InmuebleSummary`, `InmuebleResponse`, `CursorPage`).
  *
  * Sólo tipos: la lógica de consulta vive en `filtros.ts` y las llamadas en `api.ts`.
  */
