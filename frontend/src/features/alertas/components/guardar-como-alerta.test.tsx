@@ -45,7 +45,7 @@ const FILTROS = {
   estado: 'VENTA' as const,
   municipio: 'Madrid',
   precioMax: '250000',
-  sort: 'precio_asc' as const,
+  sort: 'precio,desc' as const,
 };
 
 function renderConSesion(valor: ValorSesion | null, ui: ReactNode) {

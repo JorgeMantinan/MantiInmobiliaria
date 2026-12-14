@@ -18,8 +18,8 @@ export type TipoInmueble =
   | "LOCAL"
   | "TERRENO";
 
-/** Orden por precio admitido por el endpoint (`sort`). */
-export type OrdenPrecio = "precio_asc" | "precio_desc";
+/** Orden del listado admitido por el endpoint (`sort`, formato `campo,direccion`). */
+export type OrdenPrecio = "precio,asc" | "precio,desc";
 
 /** Tipo de media de un inmueble: fotografía de la galería o vídeo del tour. */
 export type TipoMedia = "FOTO" | "VIDEO";
@@ -86,11 +86,16 @@ export type InmuebleDetalle = Readonly<{
   media: readonly MediaInmueble[];
 }>;
 
-/** `InmueblePage`: página paginada por cursor. */
+/** `CursorPage` (envelope del listado): página paginada por cursor. */
 export type PaginaInmuebles = Readonly<{
   content: readonly InmuebleResumen[];
-  nextCursor: string | null;
+  /** Índice de la página actual, empezando en 0 (issue #19). */
+  page: number;
+  /** Sólo en la primera página del listado; el backend no repite el COUNT. */
   totalElements: number;
+  /** `ceil(totalElements / limit)`; null cuando no se conoce el total. */
+  totalPages: number | null;
+  nextCursor: string | null;
 }>;
 
 /**

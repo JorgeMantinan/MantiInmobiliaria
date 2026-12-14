@@ -196,7 +196,7 @@ describe('tituloListado', () => {
   });
 
   it('losParametrosQueNoSonFiltros_noCambianElTitulo', () => {
-    expect(tituloListado({ sort: 'precio_asc' })).toBe('Inmuebles en venta y alquiler');
+    expect(tituloListado({ sort: 'precio,asc' })).toBe('Inmuebles en venta y alquiler');
   });
 
   it('incluyeElFiltroDestacadoConElAdjetivoConcordado', () => {

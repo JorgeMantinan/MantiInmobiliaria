@@ -55,7 +55,7 @@ function resumen(id: number, titulo: string): InmuebleResumen {
 }
 
 function pagina(content: readonly InmuebleResumen[], nextCursor: string | null): PaginaInmuebles {
-  return { content, nextCursor, totalElements: 3 };
+  return { content, page: 0, nextCursor, totalElements: 3, totalPages: 1 };
 }
 
 beforeEach(() => {

@@ -47,7 +47,7 @@ function resumen(id: number, titulo: string): InmuebleResumen {
 }
 
 function pagina(content: readonly InmuebleResumen[], nextCursor: string | null): PaginaInmuebles {
-  return { content, nextCursor, totalElements: 3 };
+  return { content, page: 0, nextCursor, totalElements: 3, totalPages: 1 };
 }
 
 /** Deja correr los microtasks de las promesas ya resueltas. */
@@ -60,14 +60,14 @@ beforeEach(() => {
 
 describe('ListadoInmuebles', () => {
   it('traduce_los_filtros_de_la_url_a_la_query_del_endpoint', async () => {
-    url.actual = 'estado=VENTA&precioMax=200000&sort=precio_asc';
+    url.actual = 'estado=VENTA&precioMax=200000&sort=precio%2Casc';
     vi.mocked(apiFetch).mockResolvedValue(pagina([], null));
 
     render(<ListadoInmuebles />);
 
     await waitFor(() => {
       expect(apiFetch).toHaveBeenCalledWith(
-        '/api/v1/inmuebles?estado=VENTA&precioMax=200000&sort=precio_asc&limit=20',
+        '/api/v1/inmuebles?estado=VENTA&precioMax=200000&sort=precio%2Casc&limit=20',
       );
     });
     expect(await screen.findByText('Sin resultados')).toBeInTheDocument();
