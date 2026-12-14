@@ -2,15 +2,20 @@
 # Activación: --spring.profiles.active=prod (o SPRING_PROFILES_ACTIVE=prod).
 #
 # Reglas duras de este perfil:
-#   1. Flyway sólo mira db/migration. Los seeds de desarrollo (db/dev/V900,
-#      V901 — inmuebles de ejemplo y el admin local) quedan FUERA del jar lógico
-#      de producción: aunque el fichero viaje en el classpath, Flyway no lo ve y
-#      jamás se ejecuta. Además el artefacto de despliegue se construye con el
-#      perfil Maven -Pprod (backend/pom.xml, issues #23 y #12), que no empaqueta
-#      db/dev/** ni spring-boot-devtools: en la imagen de producción ni siquiera
-#      existen. Es la garantía de que las credenciales/datos de ejemplo no
-#      pueden colarse en prod (además, el usuario admin sólo se crea con el
-#      perfil dev).
+#   1. Flyway sólo mira db/migration. Los seeds de desarrollo viven TODOS en
+#      db/dev/ y quedan FUERA del jar lógico de producción:
+#        * R01__seed_dev_idempotente.sql    — datos base idempotentes;
+#        * R__inmueble_media_dev.sql        — imágenes locales de las viviendas;
+#        * V900__seed_inmuebles.sql         — los inmuebles de ejemplo (35);
+#        * V901__seed_usuario_admin_dev.sql — el admin local;
+#        * V902__inmuebles_codigo_ine.sql   — códigos INE de ese seed.
+#      Aunque el fichero viajara en el classpath, Flyway no lo ve (locations
+#      más abajo) y jamás se ejecuta. Además, el artefacto de despliegue se
+#      construye con el perfil Maven -Pprod (backend/pom.xml, issues #23 y
+#      #12), que no empaqueta db/dev/** ni spring-boot-devtools: en la imagen
+#      de producción ni siquiera existen. Es la garantía de que las
+#      credenciales/datos de ejemplo no pueden colarse en prod (además, el
+#      usuario admin sólo se crea con el perfil dev).
 #   2. springdoc apagado por defecto: la especificación y el Swagger UI no se
 #      publican en producción. Se puede reabrir puntualmente con
 #      SPRINGDOC_ENABLED=true sin tocar este fichero (nunca con secretos).
