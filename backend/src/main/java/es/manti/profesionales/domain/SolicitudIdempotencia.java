@@ -16,8 +16,9 @@ import java.time.Instant;
  *
  * <p>Se escribe en la MISMA transacción que la solicitud: si el commit no llega,
  * tampoco queda la clave. La clave es la PK, de modo que dos reintentos
- * concurrentes no pueden crear dos solicitudes (el segundo choca y la API
- * responde 409 de integridad).</p>
+ * concurrentes no pueden crear dos solicitudes: el segundo choca al insertar y
+ * el servicio relee la clave en una transacción nueva para hacer replay de la
+ * respuesta original (ver {@code SolicitudService.crear}).</p>
  */
 @Entity
 @Table(name = "solicitudes_idempotencia")

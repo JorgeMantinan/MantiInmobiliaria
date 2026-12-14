@@ -13,4 +13,14 @@ public interface SolicitudIdempotenciaRepository {
     Optional<SolicitudIdempotencia> porClave(String clave);
 
     SolicitudIdempotencia guardar(SolicitudIdempotencia registro);
+
+    /**
+     * Borra las claves gastadas hace más de {@code dias} días (barrido de
+     * caducidad que promete el índice {@code idx_solicitudes_idempotencia_creado_en}
+     * de la migración V4). El replay sólo tiene sentido mientras el cliente
+     * pueda reintentar, y la solicitud original sigue existiendo igual.
+     *
+     * @return número de filas borradas
+     */
+    int purgarAntiguas(int dias);
 }
