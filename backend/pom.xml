@@ -391,6 +391,11 @@
 								<!-- highlightjs no existe para el backend PDF; coderay sÃ­. -->
 								<source-highlighter>coderay</source-highlighter>
 								<toclevels>3</toclevels>
+								<!-- Issue #52: PDF reproducible - asciidoctorj-pdf
+								     omite CreationDate/ModDate/ID, asi el hash de
+								     api-reference.pdf solo cambia si cambia la spec
+								     (evita churn binario en cada regeneracion). -->
+								<reproducible>true</reproducible>
 							</attributes>
 						</configuration>
 					</plugin>
@@ -409,6 +414,14 @@
 								</goals>
 								<configuration>
 									<target>
+										<!-- Issue #52: sin esta comprobacion, si asciidoctor no
+										     genera index.pdf el <move> fallaba con un
+										     "Unable to find file" opaco. Ahora el build explica
+										     que fallo la generacion del PDF. -->
+										<available file="${project.basedir}/../docs/openapi/index.pdf"
+										           property="pdf.generado"/>
+										<fail unless="pdf.generado"
+										      message="No se encontro docs/openapi/index.pdf: fallo la generacion del PDF del perfil -Pdocs (revise docs/openapi/gen/index.adoc y la salida de asciidoctor-maven-plugin antes de renombrar a api-reference.pdf)."/>
 										<move file="${project.basedir}/../docs/openapi/index.pdf"
 										      tofile="${project.basedir}/../docs/openapi/api-reference.pdf"/>
 									</target>
