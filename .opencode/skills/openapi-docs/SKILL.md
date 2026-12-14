@@ -51,16 +51,19 @@ La spec versionada en git se actualiza en el MISMO PR que añade o cambia endpoi
 5. **Lint en CI** antes de generar nada:
 
 ```bash
-npx @redocly/cli lint docs/openapi/openapi.yaml
+npx --yes @redocly/cli@2.91.0 lint docs/openapi/openapi.yaml
 ```
+
+Las 3 reglas con warnings conocidos de esta spec están apagadas y justificadas una a una en `redocly.yaml` (raíz del repo); el lint debe salir sin errores ni warnings.
 
 Mínimo: sin cruces de operaciones entre paths, `operationId` únicos, `summary`/`description` presentes, referencias `$ref` resolubles.
 
 6. **Generar el PDF — pipeline exacto.**
 
 ```bash
-# 1) asciidoc desde la spec (openapi-generator-cli v7)
-java -jar openapi-generator-cli.jar generate \
+# 1) asciidoc desde la spec (wrapper npm fijado; el jar concreto que descarga
+#    lo fija openapitools.json en la raíz → 7.26.0; supply chain, issue #52)
+npx --yes @openapitools/openapi-generator-cli@2.44.1 generate \
   -i docs/openapi/openapi.yaml -g asciidoc -o docs/openapi/gen
 
 # 2) perfil maven `docs` con asciidoctorj-maven-plugin (backend):
@@ -68,14 +71,21 @@ java -jar openapi-generator-cli.jar generate \
 mvn -Pdocs package
 # salida final copiada a:
 # docs/openapi/api-reference.pdf
+# Reproducible (atributo `reproducible` en el perfil): sin fechas ni IDs →
+# el hash del PDF sólo cambia si cambia la spec.
 ```
+
+**Known issue del generador** (issue #52): el adoc emitido incluye cruces
+`<<String>>`/`<<AnyType>>` a tipos que no existen como secciones del documento;
+Asciidoctor los imprime como texto sin enlace, no bloquea el build y se
+regenera solo en la siguiente corrida del generador.
 
 En CI/local se invoca con el comando de proyecto `/docs-pdf` (exporta spec → lint → genera adoc → asciidoctor → PDF).
 
 7. **Alternativa visual Redoc** cuando sólo se necesita HTML navegable:
 
 ```bash
-npx @redocly/cli build-docs docs/openapi/openapi.yaml -o docs/openapi/site
+npx --yes @redocly/cli@2.91.0 build-docs docs/openapi/openapi.yaml -o docs/openapi/site
 # PDF opcional con Puppeteer: page.pdf({ path: 'docs/openapi/api-reference.pdf', format: 'a4', printBackground: true })
 ```
 
@@ -89,7 +99,7 @@ Cuándo usar cada una: **Redocly + asciidoctor → PDF** es el artefacto canóni
 - [ ] `@Parameter` en todos los path/query params; `@Valid` en bodies
 - [ ] Internos marcados con `@Hidden()`
 - [ ] `docs/openapi/openapi.yaml` reexportado desde `/v3/api-docs` en el mismo PR
-- [ ] `npx @redocly/cli lint` sin errores
+- [ ] `npx --yes @redocly/cli@2.91.0 lint` sin errores ni warnings (ver `redocly.yaml`)
 - [ ] `operationId` únicos y sin cruces de operaciones
 - [ ] PDF regenerado (`/docs-pdf` o perfil `-Pdocs`) cuando cambia la spec
 - [ ] springdoc y anotaciones consistentes con los códigos HTTP reales (skill api-rest)

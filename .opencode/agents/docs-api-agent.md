@@ -21,7 +21,7 @@ Mantener el contrato OpenAPI del proyecto siempre sincronizado con los endpoints
 2. **Exporta el contrato**:
    - Levanta el backend si no corre: `cd backend && ./mvnw -q spring-boot:run` (o el jar empaquetado).
    - `curl -s http://localhost:8080/v3/api-docs -o docs/openapi/openapi.yaml` (verifica que sale YAML/JSON válido; guarda con la extensión que indique la skill).
-3. **Lint**: `npx @redocly/cli lint docs/openapi/openapi.yaml` y corrige solo lo que esté en tu alcance (si el fix requiere cambiar contratos, repórtalo).
+3. **Lint**: `npx --yes @redocly/cli@2.91.0 lint docs/openapi/openapi.yaml` (versión fijada, issue #52) y corrige solo lo que esté en tu alcance (si el fix requiere cambiar contratos, repórtalo).
 4. **PDF**: sigue el pipeline de la skill `openapi-docs` — `openapi-generator` a AsciiDoc + `asciidoctorj`, o el comando/documento `/docs-pdf` definido en el proyecto.
 5. **Verifica** que el PDF se genera de verdad (archivo con tamaño > 0 y fecha reciente).
 6. Commits convencionales en inglés solo si te lo piden (`docs(api): update openapi spec`).
