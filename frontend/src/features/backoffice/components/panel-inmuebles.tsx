@@ -3,10 +3,10 @@
 import { useMemo } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { useInmueblesAdmin } from '../hooks/use-inmuebles-admin';
 import { AVISO_ERROR } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
-import { useInmueblesAdmin } from '../hooks/use-inmuebles-admin';
-import type { FiltrosAdmin } from '../hooks/use-inmuebles-admin';
+import type { FiltrosAdmin } from '../types';
 import { FilasCargando, FilasError, FilasVacias } from './estados-listado';
 import { FiltrosAdminInmuebles, PestanasEstadoInmuebles } from './filtros-admin-inmuebles';
 import { FilaInmueble } from './fila-inmueble';
@@ -42,6 +42,7 @@ export function PanelInmuebles() {
   const estado = searchParams.get('estado');
   const municipio = searchParams.get('municipio') ?? '';
   const destacado = searchParams.get('destacado') === 'true';
+  const incluyeEliminados = searchParams.get('incluyeEliminados') === 'true';
   /** Un DELETE en vuelo: ni cambios de filtro que invaliden la fila. */
   const borradoEnVuelo = enVuelo.length > 0;
 
@@ -51,8 +52,9 @@ export function PanelInmuebles() {
       estado: estado === 'VENTA' || estado === 'ALQUILER' ? estado : undefined,
       municipio: municipio === '' ? undefined : municipio,
       destacado: destacado ? true : undefined,
+      incluyeEliminados: incluyeEliminados ? true : undefined,
     }),
-    [estado, municipio, destacado],
+    [estado, municipio, destacado, incluyeEliminados],
   );
 
   return (
@@ -64,7 +66,8 @@ export function PanelInmuebles() {
           </h1>
           <p className="mt-2 text-texto-suave">
             Gestiona los anuncios del portal: crea, edita, marca destacados o elimina (borrado
-            lógico, la fila se conserva para auditoría).
+            lógico, la fila se conserva para auditoría). Activa «Incluir eliminados» para
+            auditar los borrados.
           </p>
         </div>
         <Link href="/admin/inmuebles/nuevo" className={CLASE_ACCION}>

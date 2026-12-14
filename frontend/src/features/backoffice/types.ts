@@ -1,9 +1,51 @@
 /**
  * Tipos del backoffice, derivados EXACTOS de los DTO Java de los módulos
  * `profesionales` (`ProfesionalAdminResponse`, `ProfesionalEstadoResponse` y
- * `SolicitudAdminResponse`) e `inmuebles` (`InmuebleRequest`).
+ * `SolicitudAdminResponse`) e `inmuebles` (`InmuebleRequest`,
+ * `InmuebleAdminSummary` y `CursorPage`).
  */
-import type { EstadoInmueble, TipoInmueble, TipoMedia } from '@/features/inmuebles/types';
+import type {
+  EstadoInmueble,
+  InmuebleResumen,
+  TipoInmueble,
+  TipoMedia,
+} from '@/features/inmuebles/types';
+
+/**
+ * Filtros enlazables del listado admin de inmuebles (issues #21 y #79):
+ * subconjunto de la URL que entiende `GET /api/v1/admin/inmuebles`.
+ */
+export type FiltrosAdmin = Readonly<{
+  estado?: EstadoInmueble;
+  municipio?: string;
+  destacado?: boolean;
+  /** Incluye también los borrados lógicos (auditoría de borrados). */
+  incluyeEliminados?: boolean;
+}>;
+
+/**
+ * `InmuebleAdminSummary` del backend: el resumen público (`InmuebleResumen`)
+ * MÁS `eliminadoEn`, el campo que hace auditable el soft-delete y que la API
+ * pública jamás expone (issues #21 y #79).
+ */
+export type InmuebleAdminResumen = InmuebleResumen &
+  Readonly<{
+    /** Fecha del borrado lógico (ISO-8601); null si sigue vigente. */
+    eliminadoEn: string | null;
+  }>;
+
+/** `CursorPage<InmuebleAdminSummary>`: página OFFSET del listado admin. */
+export type PaginaAdminInmuebles = Readonly<{
+  content: readonly InmuebleAdminResumen[];
+  /** Índice de la página (0-based) devuelta por el backend. */
+  page: number;
+  /** Total de filas del filtro: SIEMPRE presente en el listado admin. */
+  totalElements: number;
+  /** `ceil(totalElements / size)`. */
+  totalPages: number | null;
+  /** Siempre null: el backoffice pagina por OFFSET, no por cursor. */
+  nextCursor: string | null;
+}>;
 
 /**
  * `InmuebleRequest` del backend (POST/PUT de `/api/v1/admin/inmuebles`).
