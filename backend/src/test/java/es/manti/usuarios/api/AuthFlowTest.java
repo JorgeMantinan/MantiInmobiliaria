@@ -188,6 +188,45 @@ class AuthFlowTest {
     }
 
     /**
+     * Review de seguridad PR #137 (Bajo): logout y replay del token rotado
+     * DENTRO de la ventana. El logout revoca sólo el token vigente (decisión
+     * de producto, no familiar), así que el token rotado se queda sin
+     * sucesor ACTIVO creado tras la rotación: la gracia DENIEGA, el reuso
+     * devuelve 401 y cierra la familia entera.
+     */
+    @Test
+    void logout_replayDelTokenRotadoDentroDeLaVentana_devuelve401() throws Exception {
+        String email = emailNuevo();
+        Sesion registro = registrar(email);
+
+        // A → B (rotación en T0); B queda activa.
+        Sesion refrescada = sesionDesde(mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(registro.refreshCookie())
+                        .header(CABECERA_CSRF, "XMLHttpRequest"))
+                .andExpect(status().isOk())
+                .andReturn());
+
+        // Logout con la sesión vigente: sólo B cae (logout por-dispositivo).
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .cookie(refrescada.refreshCookie())
+                        .header(CABECERA_CSRF, "XMLHttpRequest"))
+                .andExpect(status().isNoContent());
+
+        // Replay de A DENTRO de la ventana: el sucesor de la rotación (B)
+        // murió en el logout → la gracia no aplica, 401.
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(registro.refreshCookie())
+                        .header(CABECERA_CSRF, "XMLHttpRequest"))
+                .andExpect(status().isUnauthorized());
+
+        // El reuso detectado revoca la familia: B ya no sirve tampoco.
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(refrescada.refreshCookie())
+                        .header(CABECERA_CSRF, "XMLHttpRequest"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    /**
      * Issue #16 — ventana de gracia de la rotación: la segunda pestaña que
      * presenta el token recién rotado NO debe matar la sesión de la primera.
      * Las tres comprobaciones juntas distinguen "gracia" de "familia
