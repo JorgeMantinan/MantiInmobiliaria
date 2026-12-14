@@ -2,6 +2,7 @@ package es.manti.shared.error;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Path;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -50,6 +51,13 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    /**
+     * Mensaje de la lista {@code errors[]} cuando no hay uno específico:
+     * genérico y en español (los mensajes por defecto de Bean Validation
+     * salen en inglés).
+     */
+    private static final String MENSAJE_VALIDACION = "valor inválido";
+
     // ------------------------------------------------------------------
     // Validación (400)
     // ------------------------------------------------------------------
@@ -63,11 +71,53 @@ public class GlobalExceptionHandler {
                 "Validación fallida", "Datos de entrada inválidos", request, errores);
     }
 
+    /**
+     * Validación de PARÁMETROS de método (cabeceras, query params, path vars)
+     * con {@code @Validated} en la clase.
+     *
+     * <p>{@code field} se rellena cuando la excepción es una
+     * {@link ConstraintViolationException}: Bean Validation conoce el nombre
+     * del parámetro ({@code crear.claveIdempotencia} → {@code claveIdempotencia}).
+     * El {@link HandlerMethodValidationException} de Spring sólo trae el
+     * mensaje y entonces el error sale sin {@code field} — por eso el esquema
+     * {@code ProblemDetail.errors} lo declara opcional (review PR135).</p>
+     *
+     * <p>El MENSAJE sigue siendo genérico y en español: los mensajes por
+     * defecto de Bean Validation salen en inglés ("must be blank").</p>
+     */
     @ExceptionHandler({HandlerMethodValidationException.class, ConstraintViolationException.class})
     public ProblemDetail validacionParametros(Exception e, HttpServletRequest request) {
         return Problems.conErrores(HttpStatus.BAD_REQUEST, "validacion",
-                "Validación fallida", "Datos de entrada inválidos", request,
-                List.of(Map.of("message", "valor inválido")));
+                "Validación fallida", "Datos de entrada inválidos", request, erroresDeParametros(e));
+    }
+
+    private static List<Map<String, String>> erroresDeParametros(Exception e) {
+        if (e instanceof ConstraintViolationException violaciones) {
+            List<Map<String, String>> errores = violaciones.getConstraintViolations().stream()
+                    .map(violacion -> Problems.error(campoDe(violacion.getPropertyPath()), MENSAJE_VALIDACION))
+                    .toList();
+            if (!errores.isEmpty()) {
+                return errores;
+            }
+        }
+        return List.of(Problems.error(null, MENSAJE_VALIDACION));
+    }
+
+    /**
+     * Último tramo del {@code propertyPath} en texto: {@code crear.claveIdempotencia}
+     * → {@code claveIdempotencia}. Se parsea la cadena en vez de usar
+     * {@code Path#getLeafNode()} porque sólo hace falta el nombre y así no se
+     * depende de la versión de la API de validación. Si la restricción no apunta
+     * a un parámetro (un solo tramo, sin punto) se devuelve {@code null} y
+     * {@link Problems#error} lo deja como {@code param}.
+     */
+    private static String campoDe(Path propertyPath) {
+        String ruta = String.valueOf(propertyPath);
+        int ultimoPunto = ruta.lastIndexOf('.');
+        if (ultimoPunto < 0 || ultimoPunto == ruta.length() - 1) {
+            return null;
+        }
+        return ruta.substring(ultimoPunto + 1);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
