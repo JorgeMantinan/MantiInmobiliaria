@@ -30,6 +30,11 @@ public class UsuarioRepositoryAdapter implements UsuarioRepository {
     }
 
     @Override
+    public Optional<Usuario> buscarConBloqueoPorId(Long id) {
+        return jpaRepository.buscarConBloqueoPorId(id);
+    }
+
+    @Override
     public boolean existsByEmail(String email) {
         return jpaRepository.existsByEmail(email);
     }
