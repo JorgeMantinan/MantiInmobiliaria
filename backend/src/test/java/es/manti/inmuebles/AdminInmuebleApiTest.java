@@ -16,6 +16,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -446,6 +448,79 @@ class AdminInmuebleApiTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.title").value("Validación fallida"))
                 .andExpect(jsonPath("$.errors[0].field").value("municipio"));
+    }
+
+    @Test
+    void listar_estadoNoAdmitido_devuelve400ConErrors() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/inmuebles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .param("estado", "XYZ"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Parámetro inválido"))
+                .andExpect(jsonPath("$.errors[0].field").value("estado"));
+    }
+
+    @Test
+    void listar_porDestacado_filtraSegunLaMarca() throws Exception {
+        String municipio = municipioPrueba();
+        crearComoAdmin(municipio); // destacado: true (cuerpoValido)
+        mockMvc.perform(post("/api/v1/admin/inmuebles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpoValido(municipio)
+                                .replace("\"destacado\": true", "\"destacado\": false")))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/v1/admin/inmuebles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .param("municipio", municipio)
+                        .param("destacado", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].destacado").value(true));
+
+        mockMvc.perform(get("/api/v1/admin/inmuebles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .param("municipio", municipio)
+                        .param("destacado", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].destacado").value(false));
+    }
+
+    /** El servicio acota `size` a 1..100 (skill api-rest: sin páginas gigantes). */
+    @Test
+    void listar_sizeFueraDeRango_seAcotaAlRangoValido() throws Exception {
+        String municipio = municipioPrueba();
+        List<Object[]> filas = new ArrayList<>();
+        for (int i = 1; i <= 101; i++) {
+            filas.add(new Object[]{"it-lote-" + i, 100000 + i, "PISO", "VENTA",
+                    "Calle Lote 1", municipio, "Madrid", 40.4, -3.7});
+        }
+        jdbc.batchUpdate("""
+                INSERT INTO inmuebles (titulo, precio, tipo, estado, direccion, municipio, provincia, lat, lng)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, filas);
+
+        // size=0 → acotado a 1: una sola fila en la página.
+        mockMvc.perform(get("/api/v1/admin/inmuebles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .param("municipio", municipio)
+                        .param("size", "0"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.page").value(0));
+
+        // size=500 → acotado a 100: 101 filas en total, 2 páginas.
+        mockMvc.perform(get("/api/v1/admin/inmuebles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .param("municipio", municipio)
+                        .param("size", "500"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(100)))
+                .andExpect(jsonPath("$.totalElements").value(101))
+                .andExpect(jsonPath("$.totalPages").value(2));
     }
 
     // ------------------------------------------------------------------
