@@ -186,7 +186,8 @@ public class AlertaLoteService {
     }
 
     /**
-     * Filtros almacenados como los del listado: el municipio viaja CRUDO y el
+     * Filtros almacenados como los del listado: el municipio se normaliza en
+     * el constructor de {@link InmuebleFiltros} (clave de caché estable) y el
      * patrón LIKE lo construye infra al consultarlo (issue #20).
      */
     static InmuebleFiltros filtrosDe(AlertaBusqueda alerta) {
