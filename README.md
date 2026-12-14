@@ -124,7 +124,29 @@ Frontend (`frontend/.env.example`):
 
 - Swagger UI: `http://localhost:8080/swagger-ui.html`
 - Spec (OpenAPI 3.1): `GET /v3/api-docs` → [`docs/openapi/openapi.yaml`](docs/openapi/openapi.yaml)
-- PDF de referencia: [`docs/openapi/api-reference.pdf`](docs/openapi/api-reference.pdf)
+- PDF de referencia: [`docs/openapi/api-reference.pdf`](docs/openapi/api-reference.pdf) — actualmente 49 páginas (la cifra crece con la spec); el generador deja además **un objeto de página huérfano** extra (declarado pero no montado en el árbol raíz de páginas): no se renderiza, es cosmético y es la known issue observada en la review del PR #50
+- El PDF se genera con el atributo `reproducible` (perfil `docs` de Maven): sin fechas ni IDs, así que su hash **sólo cambia si cambia la spec** (sin churn binario en los PR)
+
+### Regenerar spec y PDF (versiones fijadas)
+
+Supply chain (issue #52): `@redocly/cli` y `@openapitools/openapi-generator-cli` van fijados en los comandos, el jar concreto del generador en [`openapitools.json`](openapitools.json) (7.26.0) y los plugins Maven con versión en `backend/pom.xml`.
+
+```bash
+# 1) Spec (con el backend arrancado en :8080)
+curl -s http://localhost:8080/v3/api-docs -o docs/openapi/openapi.yaml
+
+# 2) Lint (también corre en CI: job `openapi-lint`; excepciones en redocly.yaml)
+npx --yes @redocly/cli@2.91.0 lint docs/openapi/openapi.yaml
+
+# 3) AsciiDoc desde la spec
+npx --yes @openapitools/openapi-generator-cli@2.44.1 generate \
+  -i docs/openapi/openapi.yaml -g asciidoc -o docs/openapi/gen
+
+# 4) PDF (perfil docs de Maven → docs/openapi/api-reference.pdf)
+cd backend && ./mvnw.cmd -Pdocs -DskipTests package
+```
+
+Known issue del generador asciidoc: emite cruces `<<String>>`/`<<AnyType>>` a tipos inexistentes en el documento; Asciidoctor los imprime como texto sin enlace (no bloquea el build).
 
 ## Estado
 

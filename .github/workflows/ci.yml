@@ -166,6 +166,27 @@ jobs:
           NEXT_PUBLIC_API_URL: http://localhost:8080
 
   # ---------------------------------------------------------------------------
+  # Lint de la spec OpenAPI versionada (issue #52): la skill openapi-docs exige
+  # `redocly lint` antes de generar nada. Job independiente y barato (checkout +
+  # node, sin build ni BD) que NO toca los jobs existentes. Versiones fijadas
+  # por supply chain; las 3 reglas con warnings conocidos estan apagadas y
+  # justificadas en redocly.yaml.
+  # ---------------------------------------------------------------------------
+  openapi-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Redocly lint (version fijada, issue #52)
+        run: npx --yes @redocly/cli@2.91.0 lint docs/openapi/openapi.yaml
+
+  # ---------------------------------------------------------------------------
   # Smoke E2E del portal con navegador real (issue #74). Job INDEPENDIENTE
   # (sin `needs`): levanta backend+PostgreSQL reales y el frontend de
   # produccion, y corre Playwright (chromium) contra ellos. Su proposito es
