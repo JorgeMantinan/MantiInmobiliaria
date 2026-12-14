@@ -1,11 +1,22 @@
 package es.manti.shared.notificaciones;
 
+import jakarta.annotation.PostConstruct;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+
+import java.time.Duration;
+import java.util.Locale;
 
 /**
  * Propiedades de las notificaciones (prefijo {@code manti.notificaciones}).
  * El interruptor global {@code enabled} decide si el despachador envía o sólo
  * encola: en local y en CI está a {@code false} para no spamear proveedores.
+ *
+ * <p>{@code topePorHora} (issue #44) es el tope GLOBAL de envíos por hora del
+ * despachador (circuit breaker): sin él, el outbox amplifica —10
+ * solicitudes/h por IP × N profesionales activos— y el proveedor corta el
+ * canal. Sólo se cuentan envíos reales ({@code enviado_en} en la última
+ * hora), así que el tope sobrevive a reinicios y vale para todas las
+ * instancias.</p>
  *
  * <p>Esta clase vive en {@code shared} (issue #57): es configuración de la
  * infraestructura de envío (Brevo/Telegram) compartida por todos los módulos,
@@ -15,7 +26,21 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * nunca se escriben literales aquí.</p>
  */
 @ConfigurationProperties(prefix = "manti.notificaciones")
-public record NotificacionesProperties(boolean enabled, Telegram telegram, Brevo brevo) {
+public record NotificacionesProperties(boolean enabled, Telegram telegram, Brevo brevo,
+                                       int topePorHora) {
+
+    /** Tope global de envíos por hora (issue #44): un 0 apagaría el canal para siempre. */
+    private static final int TOPE_MINIMO = 1;
+
+    /** Falla al arrancar si el tope no es positivo (fail-fast, como AuthProperties). */
+    @PostConstruct
+    void validarConfiguracion() {
+        if (topePorHora < TOPE_MINIMO) {
+            throw new IllegalStateException(
+                    "manti.notificaciones.tope-por-hora debe ser >= 1 (recibido: " + topePorHora
+                            + "): un 0 cortaría el envío para siempre en vez de limitarlo");
+        }
+    }
 
     /** {@code TELEGRAM_BOT_TOKEN} + {@code TELEGRAM_CHAT_ID}. */
     public record Telegram(String botToken, String chatId) {

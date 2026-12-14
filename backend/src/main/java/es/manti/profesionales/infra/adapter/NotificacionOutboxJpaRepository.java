@@ -62,4 +62,25 @@ public interface NotificacionOutboxJpaRepository extends JpaRepository<Notificac
                     @Param("estado") EstadoNotificacion estado,
                     @Param("intentos") Short intentos,
                     @Param("ultimoError") String ultimoError);
+
+    /**
+     * Cuota del proveedor (issue #44): sólo el error — ni estado ni
+     * intentos. La fila sigue PENDIENTE y se reintentará sin consumir
+     * presupuesto de reintentos.
+     */
+    @Modifying
+    @Query("""
+            UPDATE NotificacionOutbox f
+            SET f.ultimoError = :ultimoError
+            WHERE f.id = :id
+            """)
+    int marcarEspera(@Param("id") Long id, @Param("ultimoError") String ultimoError);
+
+    /**
+     * Conteo para el tope global por hora (issue #44): envíos reales con
+     * {@code enviado_en} en la ventana. Sin índice propio: la tabla es
+     * pequeña y el conteo corre una vez por pasada (15 s).
+     */
+    @Query("SELECT COUNT(f) FROM NotificacionOutbox f WHERE f.enviadoEn >= :desde")
+    long enviadasDesde(@Param("desde") Instant desde);
 }

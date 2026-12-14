@@ -52,4 +52,14 @@ public class NotificacionOutboxRepositoryAdapter implements NotificacionOutboxRe
                 : EstadoNotificacion.PENDIENTE;
         jpaRepository.marcarFalla(id, estado, (short) intentos, ultimoError);
     }
+
+    @Override
+    public void marcarEspera(Long id, String ultimoError) {
+        jpaRepository.marcarEspera(id, ultimoError);
+    }
+
+    @Override
+    public long enviadasDesde(Instant desde) {
+        return jpaRepository.enviadasDesde(desde);
+    }
 }

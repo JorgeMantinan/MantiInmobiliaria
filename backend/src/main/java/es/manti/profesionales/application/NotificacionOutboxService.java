@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -109,6 +110,29 @@ public class NotificacionOutboxService {
     @Transactional
     public void marcarFalla(NotificacionOutbox fila, String ultimoError, boolean fallida) {
         repository.marcarFalla(fila.getId(), fila.getIntentos() + 1, ultimoError, fallida);
+    }
+
+    /**
+     * Transacción propia: guarda el error de CUOTA (429/402, issue #44) sin
+     * consumir intentos; la fila sigue PENDIENTE y se reintentará cuando
+     * pase la espera sugerida por el proveedor.
+     *
+     * @param ultimoError mensaje ya truncado a 500 caracteres
+     */
+    @Transactional
+    public void marcarEspera(NotificacionOutbox fila, String ultimoError) {
+        repository.marcarEspera(fila.getId(), ultimoError);
+    }
+
+    /**
+     * Envíos reales en la ventana (issue #44): lectura para el tope global
+     * por hora del despachador.
+     *
+     * @param desde inicio de la ventana (hace 1 hora)
+     * @return nº de filas ENVIADAS con {@code enviado_en} en la ventana
+     */
+    public long enviadasDesde(Instant desde) {
+        return repository.enviadasDesde(desde);
     }
 
     // ------------------------------------------------------------------

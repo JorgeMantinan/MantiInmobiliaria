@@ -301,6 +301,13 @@ manti:
     # activarlo con NOTIFICACIONES_ENABLED=true. Es independiente de si el
     # planificador está encendido (manti.scheduling.enabled).
     enabled: ${NOTIFICACIONES_ENABLED:false}
+    # issue #44 — tope GLOBAL de envíos por hora (circuit breaker): el outbox
+    # amplifica (solicitudes × profesionales) y sin tope el proveedor corta el
+    # canal con 429. El despachador corta al llegar a él, alerta con un
+    # log.error y deja las filas restantes PENDIENTES (no se pierden). Cuenta
+    # envíos REALES de la última hora (enviado_en), así que sobrevive a
+    # reinicios. Validado al arrancar: >= 1.
+    tope-por-hora: ${NOTIF_ENVIOS_POR_HORA:500}
     telegram:
       bot-token: ${TELEGRAM_BOT_TOKEN:}
       chat-id: ${TELEGRAM_CHAT_ID:}
