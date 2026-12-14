@@ -3,6 +3,8 @@ package es.manti.shared.notificaciones;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * El {@code toString()} de las propiedades de notificaciones NUNCA debe
@@ -17,7 +19,8 @@ class NotificacionesPropertiesTest {
         NotificacionesProperties propiedades = new NotificacionesProperties(
                 true,
                 new NotificacionesProperties.Telegram("tok-secreto-123", "-100456"),
-                new NotificacionesProperties.Brevo("brv-secreto-xyz", "no-reply@manti.dev", "Manti"));
+                new NotificacionesProperties.Brevo("brv-secreto-xyz", "no-reply@manti.dev", "Manti"),
+                500);
 
         String texto = propiedades.toString();
 
@@ -35,10 +38,32 @@ class NotificacionesPropertiesTest {
         NotificacionesProperties propiedades = new NotificacionesProperties(
                 false,
                 new NotificacionesProperties.Telegram(null, null),
-                new NotificacionesProperties.Brevo(null, null, null));
+                new NotificacionesProperties.Brevo(null, null, null),
+                500);
 
         assertThat(propiedades.toString())
                 .as("sin credenciales no hay nada que enmascarar")
                 .doesNotContain("***");
+    }
+
+    // ------------------------------------------------------------------
+    // Fail-fast del tope global por hora (issue #44): un 0 por typo de
+    // variable de entorno apagaría el canal para siempre en vez de limitarlo.
+    // ------------------------------------------------------------------
+
+    @Test
+    void topePorHora_cero_fallaAlArrancar() {
+        NotificacionesProperties propiedades = new NotificacionesProperties(false, null, null, 0);
+
+        assertThatThrownBy(propiedades::validarConfiguracion)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("tope-por-hora");
+    }
+
+    @Test
+    void topePorHora_positivo_esValido() {
+        NotificacionesProperties propiedades = new NotificacionesProperties(false, null, null, 500);
+
+        assertThatCode(propiedades::validarConfiguracion).doesNotThrowAnyException();
     }
 }

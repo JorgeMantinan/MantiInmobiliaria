@@ -1,5 +1,6 @@
 package es.manti.profesionales.domain;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -24,4 +25,24 @@ public interface NotificacionOutboxRepository {
 
     /** Fracaso: +1 intento y error truncado; estado FALLIDA o PENDIENTE. */
     void marcarFalla(Long id, int intentos, String ultimoError, boolean fallida);
+
+    /**
+     * Cuota del proveedor (429/402, issue #44): guarda el error SIN consumir
+     * intentos y sin tocar el estado (la fila sigue PENDIENTE). El
+     * despachador corta la pasada y reintentará cuando pase la espera.
+     *
+     * @param id          identificador de la fila
+     * @param ultimoError mensaje ya truncado a 500 caracteres
+     */
+    void marcarEspera(Long id, String ultimoError);
+
+    /**
+     * Nº de envíos reales desde un instante (para el tope global por hora,
+     * issue #44): cuenta las filas ENVIADAS con {@code enviado_en} en la
+     * ventana — sobrevive a reinicios y vale para todas las instancias.
+     *
+     * @param desde inicio de la ventana (hace 1 hora)
+     * @return envíos en la ventana
+     */
+    long enviadasDesde(Instant desde);
 }

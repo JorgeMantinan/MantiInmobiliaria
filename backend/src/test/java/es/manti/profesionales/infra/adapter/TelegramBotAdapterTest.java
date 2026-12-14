@@ -127,6 +127,6 @@ class TelegramBotAdapterTest {
 
     private static NotificacionesProperties propiedades(String token, String chatId) {
         return new NotificacionesProperties(true,
-                new NotificacionesProperties.Telegram(token, chatId), null);
+                new NotificacionesProperties.Telegram(token, chatId), null, 500);
     }
 }
