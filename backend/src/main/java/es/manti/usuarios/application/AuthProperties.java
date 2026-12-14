@@ -21,6 +21,19 @@ public record AuthProperties(
         RateLimit rateLimit) {
 
     public record Jwt(String secret, Duration accessTokenTtl, Duration refreshTokenTtl) {
+
+        /** El secreto HS256 NUNCA aparece en logs (Bajo, revisión del PR #64). */
+        @Override
+        public String toString() {
+            return "Jwt[secret=" + enmascarar(secret)
+                    + ", accessTokenTtl=" + accessTokenTtl
+                    + ", refreshTokenTtl=" + refreshTokenTtl + "]";
+        }
+    }
+
+    /** Un secreto presente se sustituye por {@code ***}; el ausente se ve tal cual. */
+    private static String enmascarar(String secreto) {
+        return secreto == null || secreto.isBlank() ? String.valueOf(secreto) : "***";
     }
 
     public record Cookie(String name, String path, String sameSite, boolean secure) {

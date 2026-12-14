@@ -2,6 +2,9 @@ package es.manti.usuarios.application;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -95,5 +98,30 @@ class AuthPropertiesValidacionTest {
     void sinPrefijoHost_noExigeSecureNiPath() {
         assertThatCode(() -> conCookieHost("refresh_token", "/api/v1/auth", false).validarConfiguracion())
                 .doesNotThrowAnyException();
+    }
+
+    // ------------------------------------------------------------------
+    // toString enmascarado del secreto (issue #66): un Jwt logueado por
+    // cualquier motivo (diagnóstico, error de binding) no puede filtrar la
+    // clave HS256 — mismo criterio que NotificacionesProperties.
+    // ------------------------------------------------------------------
+
+    @Test
+    void jwt_toString_noFiltraElSecreto() {
+        AuthProperties.Jwt jwt = new AuthProperties.Jwt(
+                "secreto-super-largo-no-debe-filtrarse", Duration.ofMinutes(15), Duration.ofDays(7));
+
+        String texto = jwt.toString();
+
+        assertThat(texto).doesNotContain("secreto-super-largo-no-debe-filtrarse");
+        assertThat(texto).contains("secret=***");
+        assertThat(texto).contains("accessTokenTtl=PT15M");
+    }
+
+    @Test
+    void jwt_toString_conSecretoAusente_noRevienta() {
+        AuthProperties.Jwt sinSecreto = new AuthProperties.Jwt(null, null, null);
+
+        assertThat(sinSecreto.toString()).contains("secret=null");
     }
 }
