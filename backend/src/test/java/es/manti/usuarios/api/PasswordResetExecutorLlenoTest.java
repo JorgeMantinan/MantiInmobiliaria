@@ -9,6 +9,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -36,6 +37,20 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Llena la cola con 102 tareas bloqueadas (2 hilos + 100 de cola): la
  * siguiente entrega —la del listener AFTER_COMMIT— es rechazada.</p>
+ *
+ * <p><b>Contexto propio (issue #149).</b> Esta clase manipula el executor
+ * compartido a llenar, así que NO puede heredar el contexto Spring (ni la
+ * cola, ni los hilos, ni el resto del estado) de
+ * {@link PasswordResetAsyncEnvioTest}, con la que comparte anotaciones y,
+ * por tanto, clave de caché de contextos de test. En CI el flakiness
+ * correlacionaba al 100 % con la reutilización del contexto: al correr
+ * después de {@code PasswordResetAsyncEnvioTest} el test fallaba
+ * ({@code expected: 0 but was: 1} — la entrega del listener no era
+ * rechazada y el token sobrevivía) y al arrancar contexto propio pasaba.
+ * {@code @DirtiesContext(BEFORE_CLASS)} vacía la caché de contextos antes
+ * de la clase: siempre arranca virgen, en el orden de ejecución que sea.
+ * Awaitility no aplica aquí: todas las aserciones son síncronas tras el
+ * {@code perform}; la carrera era de ESTADO heredado, no de temporización.</p>
  */
 @SpringBootTest(properties = {
         "auth.password-reset.sync=false",
@@ -43,6 +58,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 })
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class PasswordResetExecutorLlenoTest {
 
     private static final String FORGOT = "/api/v1/auth/password/forgot";
@@ -70,11 +86,10 @@ class PasswordResetExecutorLlenoTest {
 
     @Test
     void forgot_conElExecutorLleno_devuelve202YRetiraElToken() throws Exception {
-        // Llena el executor HASTA que rechace (2 hilos + 100 de cola, pero el
-        // estado exacto depende de tareas previas del contexto compartido y de
-        // cuándo despiertan los hilos): se rellena hasta el rechazo y ese es
-        // el estado que se quiere probar. Las tareas bloqueadas no terminan
-        // hasta el @AfterEach.
+        // Llena el executor HASTA que rechace (2 hilos + 100 de cola): el
+        // contexto es SIEMPRE propio y virgen (@DirtiesContext BEFORE_CLASS,
+        // issue #149), así que el estado inicial es determinista — el que se
+        // quiere probar. Las tareas bloqueadas no terminan hasta el @AfterEach.
         int presentadas = 0;
         boolean lleno = false;
         while (!lleno && presentadas < 500) {
