@@ -46,7 +46,7 @@ class BrevoEmailAdapterTest {
         adapter = new BrevoEmailAdapter(builder.build(),
                 new NotificacionesProperties(true, null,
                         new NotificacionesProperties.Brevo(
-                                "clave-secreta-brevo", "no-reply@manti.dev", "Manti"), 500),
+                                "clave-secreta-brevo", "no-reply@manti.dev", "Manti"), 500, 100),
                 new ObjectMapper());
     }
 
@@ -56,7 +56,7 @@ class BrevoEmailAdapterTest {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer.bindTo(builder).build();
         BrevoEmailAdapter sinCredencial = new BrevoEmailAdapter(builder.build(),
-                new NotificacionesProperties(true, null, null, 500), new ObjectMapper());
+                new NotificacionesProperties(true, null, null, 500, 100), new ObjectMapper());
 
         assertThatThrownBy(() -> sinCredencial.enviar(DESTINO, ASUNTO, HTML))
                 .isInstanceOfSatisfying(NotificacionException.class, e -> {
@@ -73,7 +73,7 @@ class BrevoEmailAdapterTest {
         BrevoEmailAdapter sinCredencial = new BrevoEmailAdapter(builder.build(),
                 new NotificacionesProperties(true, null,
                         new NotificacionesProperties.Brevo("  ", "no-reply@manti.dev", "Manti"),
-                        500),
+                        500, 100),
                 new ObjectMapper());
 
         assertThatThrownBy(() -> sinCredencial.enviar(DESTINO, ASUNTO, HTML))

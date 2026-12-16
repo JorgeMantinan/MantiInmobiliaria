@@ -39,7 +39,7 @@ class TelegramDiagnosticoAdapterTest {
         servidor = MockRestServiceServer.bindTo(builder).build();
         adapter = new TelegramDiagnosticoAdapter(builder.build(),
                 new NotificacionesProperties(true,
-                        new NotificacionesProperties.Telegram(TOKEN, "-100123"), null, 500),
+                        new NotificacionesProperties.Telegram(TOKEN, "-100123"), null, 500, 100),
                 new ObjectMapper());
     }
 
@@ -50,7 +50,7 @@ class TelegramDiagnosticoAdapterTest {
         MockRestServiceServer.bindTo(builder).build();
         TelegramDiagnosticoAdapter sinToken = new TelegramDiagnosticoAdapter(builder.build(),
                 new NotificacionesProperties(true,
-                        new NotificacionesProperties.Telegram("  ", "-100123"), null, 500),
+                        new NotificacionesProperties.Telegram("  ", "-100123"), null, 500, 100),
                 new ObjectMapper());
 
         assertThatThrownBy(sinToken::chatsVistos)

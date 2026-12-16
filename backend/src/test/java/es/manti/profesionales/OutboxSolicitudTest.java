@@ -136,6 +136,21 @@ class OutboxSolicitudTest {
         assertThat(cuerpo).contains("fontanero").contains("it-sol-");
     }
 
+    @Test
+    void crear_lasFilasDelOutboxGuardanLaIpDeOrigen() throws Exception {
+        FixturesProfesionales.profesional(
+                jdbc, "it-pro-ip-" + fijo() + "@example.com", "ACTIVO", "fontanero");
+
+        long solicitud = crearSolicitud("fontanero");
+
+        // MockMvc arranca con remoteAddr 127.0.0.1: la MISMA fuente que usa
+        // el rate limit. La IP alimenta el techo por origen (issue #143).
+        List<String> origenes = jdbc.queryForList(
+                "SELECT DISTINCT origen_ip FROM notificaciones_outbox WHERE solicitud_id = ?",
+                String.class, solicitud);
+        assertThat(origenes).containsExactly("127.0.0.1");
+    }
+
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
