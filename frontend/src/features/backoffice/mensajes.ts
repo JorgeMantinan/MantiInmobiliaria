@@ -7,7 +7,9 @@ import { erroresDeCampoInmueble } from './validacion-inmueble';
 
 export const MENSAJES = {
   profesionales: 'No se han podido cargar los profesionales.',
+  profesionalesMas: 'No se han podido cargar más profesionales.',
   solicitudes: 'No se han podido cargar las solicitudes.',
+  solicitudesMas: 'No se han podido cargar más solicitudes.',
   cambioEstado: 'No se ha podido cambiar el estado del profesional.',
   inmuebles: 'No se han podido cargar los inmuebles.',
   inmueblesMas: 'No se han podido cargar más inmuebles.',

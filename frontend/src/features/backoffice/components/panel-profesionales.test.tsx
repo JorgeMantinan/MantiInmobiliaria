@@ -43,6 +43,18 @@ function filaDe(nombre: string): HTMLElement {
   return item;
 }
 
+/** Envelope `CursorPage` del listado admin (issue #150). */
+function pagina<T>(content: readonly T[], extra: Readonly<Record<string, unknown>> = {}) {
+  return {
+    content,
+    page: 0,
+    totalElements: content.length,
+    totalPages: content.length > 0 ? 1 : 0,
+    nextCursor: null,
+    ...extra,
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   url.actual = '';
@@ -50,11 +62,13 @@ beforeEach(() => {
 
 describe('PanelProfesionales', () => {
   it('por_defecto_pide_la_pestana_pendiente_y_la_marca_activa', async () => {
-    vi.mocked(apiFetch).mockResolvedValue([profesional(1, 'Luis Fontanero')]);
+    vi.mocked(apiFetch).mockResolvedValue(pagina([profesional(1, 'Luis Fontanero')]));
 
     render(<PanelProfesionales />);
 
-    expect(apiFetch).toHaveBeenCalledWith('/api/v1/admin/profesionales?estado=PENDIENTE');
+    expect(apiFetch).toHaveBeenCalledWith(
+      '/api/v1/admin/profesionales?estado=PENDIENTE&page=0&size=20',
+    );
     expect(await screen.findByRole('heading', { name: 'Luis Fontanero' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pendiente' })).toHaveAttribute(
       'aria-pressed',
@@ -67,7 +81,7 @@ describe('PanelProfesionales', () => {
   });
 
   it('al_cambiar_de_pestana_reemplaza_la_url_y_recarga_con_el_nuevo_estado', async () => {
-    vi.mocked(apiFetch).mockResolvedValue([]);
+    vi.mocked(apiFetch).mockResolvedValue(pagina([]));
     const vista = render(<PanelProfesionales />);
     await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(1));
 
@@ -83,7 +97,9 @@ describe('PanelProfesionales', () => {
     vista.rerender(<PanelProfesionales />);
 
     await waitFor(() =>
-      expect(apiFetch).toHaveBeenLastCalledWith('/api/v1/admin/profesionales?estado=ACTIVO'),
+      expect(apiFetch).toHaveBeenLastCalledWith(
+        '/api/v1/admin/profesionales?estado=ACTIVO&page=0&size=20',
+      ),
     );
     expect(await screen.findByText('Sin profesionales en esta pestaña')).toBeInTheDocument();
     expect(screen.getByText('No hay profesionales con estado activo.')).toBeInTheDocument();
@@ -93,7 +109,7 @@ describe('PanelProfesionales', () => {
     const luis = profesional(7, 'Luis Fontanero');
     let confirmarPatch!: (valor: EstadoProfesionalRespuesta) => void;
     vi.mocked(apiFetch)
-      .mockResolvedValueOnce([luis])
+      .mockResolvedValueOnce(pagina([luis]))
       .mockReturnValueOnce(
         new Promise<EstadoProfesionalRespuesta>((resolver) => {
           confirmarPatch = resolver;
@@ -123,7 +139,7 @@ describe('PanelProfesionales', () => {
   it('si_el_patch_falla_la_fila_vuelve_a_pendiente_y_muestra_el_error', async () => {
     const luis = profesional(7, 'Luis Fontanero');
     vi.mocked(apiFetch)
-      .mockResolvedValueOnce([luis])
+      .mockResolvedValueOnce(pagina([luis]))
       .mockRejectedValueOnce(new Error('la API está caída'));
 
     render(<PanelProfesionales />);
@@ -141,7 +157,7 @@ describe('PanelProfesionales', () => {
 
   it('muestra_el_vacio_de_la_pestana_cuando_no_hay_profesionales', async () => {
     url.actual = 'estado=RECHAZADO';
-    vi.mocked(apiFetch).mockResolvedValue([]);
+    vi.mocked(apiFetch).mockResolvedValue(pagina([]));
 
     render(<PanelProfesionales />);
 
@@ -152,7 +168,7 @@ describe('PanelProfesionales', () => {
   it('si_la_carga_falla_muestra_el_error_y_permite_reintentar', async () => {
     vi.mocked(apiFetch)
       .mockRejectedValueOnce(new Error('la API está caída'))
-      .mockResolvedValueOnce([profesional(1, 'Luis Fontanero')]);
+      .mockResolvedValueOnce(pagina([profesional(1, 'Luis Fontanero')]));
 
     render(<PanelProfesionales />);
 
@@ -166,7 +182,7 @@ describe('PanelProfesionales', () => {
     vi.mocked(apiFetch).mockImplementation((ruta: string) =>
       ruta.startsWith('/api/v1/admin/profesionales/7')
         ? Promise.resolve({ id: 7, estado: 'ACTIVO' })
-        : Promise.resolve([profesional(7, 'Luis Fontanero'), profesional(8, 'Marta Reparadora')]),
+        : Promise.resolve(pagina([profesional(7, 'Luis Fontanero'), profesional(8, 'Marta Reparadora')])),
     );
 
     render(<PanelProfesionales />);
@@ -195,7 +211,7 @@ describe('PanelProfesionales', () => {
           confirmarPatch = resolver;
         });
       }
-      return Promise.resolve([profesional(7, 'Luis Fontanero')]);
+      return Promise.resolve(pagina([profesional(7, 'Luis Fontanero')]));
     });
 
     render(<PanelProfesionales />);
@@ -221,7 +237,7 @@ describe('PanelProfesionales', () => {
   });
 
   it('al_abrir_la_confirmacion_lleva_el_foco_a_sus_botones_y_al_cancelar_lo_devuelve', async () => {
-    vi.mocked(apiFetch).mockResolvedValue([profesional(7, 'Luis Fontanero')]);
+    vi.mocked(apiFetch).mockResolvedValue(pagina([profesional(7, 'Luis Fontanero')]));
 
     render(<PanelProfesionales />);
     expect(await screen.findByRole('heading', { name: 'Luis Fontanero' })).toBeInTheDocument();
@@ -243,12 +259,41 @@ describe('PanelProfesionales', () => {
 
   it('un_profesional_rechazado_solo_ofrece_aprobar', async () => {
     url.actual = 'estado=RECHAZADO';
-    vi.mocked(apiFetch).mockResolvedValue([profesional(9, 'Marta Rechazada', 'RECHAZADO')]);
+    vi.mocked(apiFetch).mockResolvedValue(
+      pagina([profesional(9, 'Marta Rechazada', 'RECHAZADO')]),
+    );
 
     render(<PanelProfesionales />);
     expect(await screen.findByRole('heading', { name: 'Marta Rechazada' })).toBeInTheDocument();
 
     expect(screen.getByRole('button', { name: 'Aprobar' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Rechazar' })).not.toBeInTheDocument();
+  });
+
+  it('cargar_mas_append_la_siguiente_pagina_de_la_pestana', async () => {
+    vi.mocked(apiFetch)
+      .mockResolvedValueOnce(
+        pagina([profesional(1, 'Luis Fontanero')], { totalElements: 3, totalPages: 2 }),
+      )
+      .mockResolvedValueOnce(
+        pagina([profesional(8, 'Marta Reparadora')], {
+          page: 1,
+          totalElements: 3,
+          totalPages: 2,
+        }),
+      );
+
+    render(<PanelProfesionales />);
+    expect(await screen.findByRole('heading', { name: 'Luis Fontanero' })).toBeInTheDocument();
+    expect(
+      screen.getByText('3 profesionales con estado pendiente. Hay más resultados por cargar.'),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+
+    expect(await screen.findByRole('heading', { name: 'Marta Reparadora' })).toBeInTheDocument();
+    expect(apiFetch).toHaveBeenLastCalledWith(
+      '/api/v1/admin/profesionales?estado=PENDIENTE&page=1&size=20',
+    );
   });
 });

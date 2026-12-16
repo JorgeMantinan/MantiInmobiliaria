@@ -62,23 +62,31 @@ const INMUEBLE_ENVIO: InmuebleEnvio = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(apiFetch).mockResolvedValue([]);
+  vi.mocked(apiFetch).mockResolvedValue(PAGINA_ADMIN_VACIA);
 });
 
 describe('api del backoffice', () => {
-  it('listar_profesionales_sin_estado_pide_la_ruta_plana', async () => {
-    vi.mocked(apiFetch).mockResolvedValue([PROFESIONAL]);
+  it('listar_profesionales_pide_la_primera_pagina_del_envelope', async () => {
+    const pagina = {
+      ...PAGINA_ADMIN_VACIA,
+      content: [PROFESIONAL],
+      totalElements: 1,
+      totalPages: 1,
+    };
+    vi.mocked(apiFetch).mockResolvedValue(pagina);
 
-    const filas = await listarProfesionales();
+    const resultado = await listarProfesionales();
 
-    expect(apiFetch).toHaveBeenCalledWith('/api/v1/admin/profesionales');
-    expect(filas).toEqual([PROFESIONAL]);
+    expect(apiFetch).toHaveBeenCalledWith('/api/v1/admin/profesionales?page=0&size=20');
+    expect(resultado).toEqual(pagina);
   });
 
-  it('listar_profesionales_con_estado_filtra_por_query', async () => {
-    await listarProfesionales('ACTIVO');
+  it('listar_profesionales_serializa_estado_pagina_y_tamano', async () => {
+    await listarProfesionales('ACTIVO', 2, 50);
 
-    expect(apiFetch).toHaveBeenCalledWith('/api/v1/admin/profesionales?estado=ACTIVO');
+    expect(apiFetch).toHaveBeenCalledWith(
+      '/api/v1/admin/profesionales?estado=ACTIVO&page=2&size=50',
+    );
   });
 
   it('cambiar_estado_hace_un_patch_al_id_con_el_body_del_contrato', async () => {
@@ -93,10 +101,17 @@ describe('api del backoffice', () => {
     expect(respuesta).toEqual({ id: 7, estado: 'ACTIVO' });
   });
 
-  it('listar_solicitudes_pide_el_listado_admin', async () => {
-    await listarSolicitudes();
+  it('listar_solicitudes_pide_la_primera_pagina_del_envelope', async () => {
+    const resultado = await listarSolicitudes();
 
-    expect(apiFetch).toHaveBeenCalledWith('/api/v1/admin/solicitudes');
+    expect(apiFetch).toHaveBeenCalledWith('/api/v1/admin/solicitudes?page=0&size=20');
+    expect(resultado).toEqual(PAGINA_ADMIN_VACIA);
+  });
+
+  it('listar_solicitudes_serializa_pagina_y_tamano', async () => {
+    await listarSolicitudes(1, 50);
+
+    expect(apiFetch).toHaveBeenCalledWith('/api/v1/admin/solicitudes?page=1&size=50');
   });
 
   it('crear_inmueble_hace_un_post_a_la_ruta_admin_con_el_payload', async () => {

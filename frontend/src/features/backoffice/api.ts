@@ -4,15 +4,12 @@
  * `profesionales` (`AdminProfesionalController` y `AdminSolicitudController`)
  * e `inmuebles` (`AdminInmuebleController`).
  *
- * El LISTADO de inmuebles usa el endpoint ADMIN `GET /api/v1/admin/inmuebles`
- * (issues #21 y #79): paginación OFFSET con totales siempre presentes y el
- * filtro `incluyeEliminados` que hace auditable el soft-delete — algo que el
- * endpoint público nunca podrá ofrecer porque excluye `eliminado_en`.
- *
- * TODO(issue #19): los GET de admin de profesionales/solicitudes devuelven hoy
- * un ARRAY plano, sin el envelope `{content, page, totalElements, …}` común al
- * resto de la API; cuando el backend unifique envelopes hay que envolver aquí
- * las firmas.
+ * TODOS los listados del backoffice usan el envelope compartido
+ * `CursorPage` (`{content, page, totalElements, totalPages, nextCursor}`)
+ * con paginación OFFSET `page`/`size` (issues #19, #21, #79 y #150): los
+ * totales viajan siempre y `nextCursor` es siempre null. El listado de
+ * inmuebles es además el endpoint ADMIN `GET /api/v1/admin/inmuebles`, que
+ * añade el filtro `incluyeEliminados` para auditar el soft-delete.
  */
 import { apiFetch } from '@/lib/api';
 import { LIMITE_PAGINA } from '@/features/inmuebles/filtros';
@@ -25,6 +22,7 @@ import type {
   InmuebleEnvio,
   MediaEdicion,
   MediaEnvio,
+  PaginaAdmin,
   PaginaAdminInmuebles,
   ProfesionalAdmin,
   SolicitudAdmin,
@@ -36,13 +34,23 @@ const RUTAS = {
   inmuebles: '/api/v1/admin/inmuebles',
 } as const;
 
-/** `GET /api/v1/admin/profesionales[?estado=…]` — 200 `[…]`; 400/401/403. */
+/**
+ * `GET /api/v1/admin/profesionales[?estado=…&page=&size=]` — 200
+ * `CursorPage<ProfesionalAdmin>` (OFFSET, totales siempre, `nextCursor`
+ * null); 400/401/403.
+ */
 export function listarProfesionales(
   estado?: EstadoProfesional,
-): Promise<readonly ProfesionalAdmin[]> {
-  const ruta =
-    estado === undefined ? RUTAS.profesionales : `${RUTAS.profesionales}?estado=${estado}`;
-  return apiFetch<readonly ProfesionalAdmin[]>(ruta);
+  page = 0,
+  size: number = LIMITE_PAGINA,
+): Promise<PaginaAdmin<ProfesionalAdmin>> {
+  const params = new URLSearchParams();
+  if (estado !== undefined) params.set('estado', estado);
+  params.set('page', String(page));
+  params.set('size', String(size));
+  return apiFetch<PaginaAdmin<ProfesionalAdmin>>(
+    `${RUTAS.profesionales}?${params.toString()}`,
+  );
 }
 
 /** `PATCH /api/v1/admin/profesionales/{id}` body `{estado}` — 200 `{id, estado}`; 400/404/401/403. */
@@ -56,9 +64,19 @@ export function cambiarEstadoProfesional(
   });
 }
 
-/** `GET /api/v1/admin/solicitudes` — 200 `[…]` (últimas 50, sin paginar); 401/403. */
-export function listarSolicitudes(): Promise<readonly SolicitudAdmin[]> {
-  return apiFetch<readonly SolicitudAdmin[]>(RUTAS.solicitudes);
+/**
+ * `GET /api/v1/admin/solicitudes[?page=&size=]` — 200
+ * `CursorPage<SolicitudAdmin>` (OFFSET, totales siempre, `nextCursor` null);
+ * 401/403.
+ */
+export function listarSolicitudes(
+  page = 0,
+  size: number = LIMITE_PAGINA,
+): Promise<PaginaAdmin<SolicitudAdmin>> {
+  const params = new URLSearchParams();
+  params.set('page', String(page));
+  params.set('size', String(size));
+  return apiFetch<PaginaAdmin<SolicitudAdmin>>(`${RUTAS.solicitudes}?${params.toString()}`);
 }
 
 /** `POST /api/v1/admin/inmuebles` — 201 `InmuebleResponse`; 400/401/403. */
