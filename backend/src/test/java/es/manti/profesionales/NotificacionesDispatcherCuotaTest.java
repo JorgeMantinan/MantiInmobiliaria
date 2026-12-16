@@ -27,10 +27,11 @@ import static org.mockito.Mockito.verify;
 /**
  * Cuota del proveedor (issue #44): un 429 de Brevo NO puede quemar los
  * intentos de la fila ni marcarla FALLIDA — la cuota se recarga y el envío
- * debe reanudarse. La fila queda PENDIENTE con el error, la pasada entera se
- * corta y el despachador no vuelve a llamar hasta pase la espera (aquí se
- * libera a mano con {@code reiniciarEsperaCuota} para no esperar el
- * Retry-After real en la suite).
+ * debe reanudarse. La fila queda PENDIENTE con el error, el canal EMAIL
+ * queda en espera (gate por canal, issue #143) y el despachador no vuelve a
+ * llamar hasta pase la espera (aquí se libera a mano con
+ * {@code reiniciarEsperaCuota} para no esperar el Retry-After real en la
+ * suite).
  *
  * <p>El otro lado del issue —el429 se clasifique reintentable con la espera
  * del {@code Retry-After}— lo cubre {@code BrevoEmailAdapterTest}.</p>

@@ -1,5 +1,6 @@
 package es.manti.profesionales.application;
 
+import es.manti.profesionales.domain.CanalNotificacion;
 import es.manti.profesionales.domain.Gremio;
 import es.manti.profesionales.domain.NotificacionOutbox;
 import es.manti.profesionales.domain.NotificacionOutboxRepository;
@@ -78,9 +79,12 @@ public class NotificacionOutboxService {
     }
 
     /**
-     * Lote de pendientes más antiguas, bloqueado con
+     * Lote de pendientes de UN canal más antiguas, bloqueado con
      * {@code FOR UPDATE SKIP LOCKED}: si dos instancias del despachador corren
      * a la vez, la segunda salta las filas que la primera ya ha cogido.
+     *
+     * <p>El filtro por canal (issue #143) garantiza que un canal en espera de
+     * cuota no ocupe el hueco de lote de los demás.</p>
      *
      * <p>NO es {@code readOnly}: la query toma bloqueos de fila y no queremos
      * depender de si el driver admite {@code FOR UPDATE} dentro de una
@@ -90,8 +94,8 @@ public class NotificacionOutboxService {
      * un estado de reclamación de la fila.</p>
      */
     @Transactional
-    public List<NotificacionOutbox> pendientes(int lote) {
-        return repository.pendientes(lote);
+    public List<NotificacionOutbox> pendientes(CanalNotificacion canal, int lote) {
+        return repository.pendientes(canal, lote);
     }
 
     /** Transacción propia: el envío ya se hizo fuera de ella. */

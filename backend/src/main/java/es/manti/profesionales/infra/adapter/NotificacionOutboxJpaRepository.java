@@ -1,5 +1,6 @@
 package es.manti.profesionales.infra.adapter;
 
+import es.manti.profesionales.domain.CanalNotificacion;
 import es.manti.profesionales.domain.EstadoNotificacion;
 import es.manti.profesionales.domain.NotificacionOutbox;
 import jakarta.persistence.LockModeType;
@@ -19,9 +20,10 @@ import java.util.List;
 public interface NotificacionOutboxJpaRepository extends JpaRepository<NotificacionOutbox, Long> {
 
     /**
-     * Lote del despachador, en el orden exacto de
+     * Lote del despachador de UN canal, en el orden exacto de
      * {@code idx_outbox_pendiente (creado_en, id) WHERE estado='PENDIENTE'}:
-     * Index Scan sin Sort.
+     * el filtro por canal (issue #143) no rompe el orden, así que sigue
+     * siendo Index Scan sin Sort.
      *
      * <p>Bloqueo {@code FOR UPDATE SKIP LOCKED} (multi-instancia): si otra
      * instancia ha cogido ya la fila, esta query no espera ni la devuelve.
@@ -33,10 +35,11 @@ public interface NotificacionOutboxJpaRepository extends JpaRepository<Notificac
     @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "-2"))
     @Query("""
             SELECT f FROM NotificacionOutbox f
-            WHERE f.estado = :estado
+            WHERE f.estado = :estado AND f.canal = :canal
             ORDER BY f.creadoEn ASC, f.id ASC
             """)
-    List<NotificacionOutbox> pendientes(@Param("estado") EstadoNotificacion estado,
+    List<NotificacionOutbox> pendientes(@Param("canal") CanalNotificacion canal,
+                                        @Param("estado") EstadoNotificacion estado,
                                         Pageable pageable);
 
     /** UPDATE masivo (sin cargar la entidad): sólo la fila marcada. */

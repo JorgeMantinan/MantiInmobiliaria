@@ -1,5 +1,6 @@
 package es.manti.profesionales.infra.adapter;
 
+import es.manti.profesionales.domain.CanalNotificacion;
 import es.manti.profesionales.domain.EstadoNotificacion;
 import es.manti.profesionales.domain.NotificacionOutbox;
 import es.manti.profesionales.domain.NotificacionOutboxRepository;
@@ -35,8 +36,9 @@ public class NotificacionOutboxRepositoryAdapter implements NotificacionOutboxRe
     }
 
     @Override
-    public List<NotificacionOutbox> pendientes(int lote) {
-        return jpaRepository.pendientes(EstadoNotificacion.PENDIENTE, PageRequest.of(0, lote));
+    public List<NotificacionOutbox> pendientes(CanalNotificacion canal, int lote) {
+        return jpaRepository.pendientes(canal, EstadoNotificacion.PENDIENTE,
+                PageRequest.of(0, lote));
     }
 
     @Override

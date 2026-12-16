@@ -17,8 +17,12 @@ public interface NotificacionOutboxRepository {
     /** Varios emails en UNA sola llamada (sin `save()` en bucle). */
     List<NotificacionOutbox> guardarTodas(List<NotificacionOutbox> filas);
 
-    /** Lote de filas PENDIENTE más antiguas, en el orden exacto del índice parcial. */
-    List<NotificacionOutbox> pendientes(int lote);
+    /**
+     * Lote de filas PENDIENTE de UN canal, en el orden exacto del índice
+     * parcial. El filtro por canal permite que un canal en espera de cuota no
+     * ocupe el hueco de los demás (issue #143).
+     */
+    List<NotificacionOutbox> pendientes(CanalNotificacion canal, int lote);
 
     /** Éxito: estado ENVIADA, {@code enviado_en}, sin error y +1 intento. */
     void marcarEnviada(Long id, int intentos);

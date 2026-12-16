@@ -3,6 +3,7 @@ package es.manti.profesionales.application;
 import es.manti.shared.notificaciones.EmailNotificadorPort;
 import es.manti.shared.notificaciones.NotificacionException;
 import es.manti.shared.notificaciones.NotificacionesProperties;
+import es.manti.profesionales.domain.CanalNotificacion;
 import es.manti.profesionales.domain.NotificacionOutbox;
 import es.manti.profesionales.domain.TelegramNotificadorPort;
 import lombok.RequiredArgsConstructor;
@@ -12,11 +13,12 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumMap;
 import java.util.List;
 
 /**
- * Despachador del outbox: cada 15 s coge hasta 20 filas PENDIENTE y las envía
- * por su canal.
+ * Despachador del outbox: cada 15 s coge hasta 20 filas PENDIENTE POR CANAL y
+ * las envía por su puerto.
  *
  * <p><b>Las llamadas a Brevo/Telegram ocurren FUERA de cualquier
  * transacción</b> (skill rendimiento):</p>
@@ -38,9 +40,15 @@ import java.util.List;
  * todas las instancias). Al cortar emite UNA alerta (log.error) y las filas
  * restantes quedan PENDIENTE — nunca se pierden ni consumen intentos. Si
  * además Brevo responde 429/402 (cuota suya), la fila se queda PENDIENTE sin
- * consumir intentos y la pasada entera se corta hasta la espera sugerida
- * (Retry-After si lo trae, 60 s por defecto), sin bloquear el hilo del
- * planificador.</p>
+ * consumir intentos y la espera sugerida (Retry-After si lo trae, 60 s por
+ * defecto) se impone SIN bloquear el hilo del planificador.</p>
+ *
+ * <p><b>Gates de cuota POR CANAL + espera acotada (issue #143).</b> El
+ * {@code noEnviarAntesDe} es por {@link CanalNotificacion}: un Retry-After
+ * enorme de Brevo sólo silencia EMAIL y Telegram sigue despachando en la
+ * misma pasada (y al revés). Toda espera impuesta se limita además a
+ * {@link #ESPERA_MAXIMA} (60 min) para no dejar el canal mudo hasta el
+ * reinicio.</p>
  *
  * <p>Al ser un envío <i>at-least-once</i>, si el proceso muere tras el envío y
  * antes del marcado, la fila se reenvía; los proveedores son idempotentes a
@@ -51,7 +59,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class NotificacionesDispatcher {
 
-    /** Tamaño del lote por pasada (ticket FASE 5). */
+    /** Tamaño del lote por pasada y canal (ticket FASE 5). */
     static final int LOTE = 20;
 
     /** Tras 3 intentos fallidos la fila queda FALLIDA para siempre. */
@@ -63,19 +71,26 @@ public class NotificacionesDispatcher {
     /** Ventana del tope global de envíos (issue #44). */
     private static final Duration VENTANA_TOPE = Duration.ofHours(1);
 
+    /** Tope superior de la espera impuesta por un 429/402 (issue #143). */
+    static final Duration ESPERA_MAXIMA = Duration.ofMinutes(60);
+
     private final NotificacionOutboxService outbox;
     private final EmailNotificadorPort email;
     private final TelegramNotificadorPort telegram;
     private final NotificacionesProperties propiedades;
 
     /**
-     * No enviar antes de este instante: la espera impuesta por la cuota de
-     * Brevo (429/402 con Retry-After). En memoria a propósito (issue #44):
-     * no bloquea el hilo del planificador y la siguiente pasada, a los 15 s,
-     * la respeta. Es best-effort por instancia; el tope por hora sí es
-     * global (está contado en BD).
+     * No enviar por ESTE canal antes de este instante: la espera impuesta por
+     * la cuota del proveedor (429/402 con Retry-After). En memoria a propósito
+     * (issue #44): no bloquea el hilo del planificador y la siguiente pasada,
+     * a los 15 s, la respeta. Es best-effort por instancia; el tope por hora
+     * sí es global (está contado en BD).
+     *
+     * <p><b>Gate POR CANAL (issue #143)</b>: la espera de un canal jamás
+     * silencia a los demás.</p>
      */
-    private volatile Instant noEnviarAntesDe = Instant.EPOCH;
+    private final EnumMap<CanalNotificacion, Instant> noEnviarAntesDe =
+            new EnumMap<>(CanalNotificacion.class);
 
     /** Sólo se alerta UNA vez por disparo del tope (se rearma al bajar). */
     private boolean alertaTopeEmitida;
@@ -88,10 +103,6 @@ public class NotificacionesDispatcher {
             return;
         }
         Instant ahora = Instant.now();
-        if (ahora.isBefore(noEnviarAntesDe)) {
-            log.debug("Despachador en espera de la cuota del proveedor hasta {}", noEnviarAntesDe);
-            return;
-        }
         int tope = propiedades.topePorHora();
         long enviadas = outbox.enviadasDesde(ahora.minus(VENTANA_TOPE));
         if (enviadas >= tope) {
@@ -99,27 +110,52 @@ public class NotificacionesDispatcher {
             return;
         }
         alertaTopeEmitida = false;
-        List<NotificacionOutbox> lote = outbox.pendientes(LOTE);
-        if (lote.isEmpty()) {
-            return;
+        // Un canal en espera de cuota SÓLO se salta a sí mismo (issue #143):
+        // el resto de canales sigue despachando en la MISMA pasada.
+        for (CanalNotificacion canal : CanalNotificacion.values()) {
+            if (ahora.isBefore(esperaDe(canal))) {
+                log.debug("Despachador en espera de la cuota de {} hasta {}",
+                        canal, esperaDe(canal));
+                continue;
+            }
+            enviadas = despacharCanal(canal, enviadas, tope);
+            if (enviadas >= tope) {
+                alertarTope(enviadas, tope);
+                return;
+            }
         }
-        log.debug("Despachando {} notificación(es) pendiente(s)", lote.size());
+    }
+
+    /**
+     * Despacha el lote de UN canal: hasta {@link #LOTE} filas PENDIENTE. El
+     * tope global se comprueba en cada fila; la espera de cuota corta SÓLO
+     * este canal (issue #143).
+     *
+     * @return envíos acumulados de la pasada (los de los canales ya
+     *         despachados más los de este
+     */
+    private long despacharCanal(CanalNotificacion canal, long enviadas, int tope) {
+        List<NotificacionOutbox> lote = outbox.pendientes(canal, LOTE);
+        if (lote.isEmpty()) {
+            return enviadas;
+        }
+        log.debug("Despachando {} notificación(es) pendiente(s) por {}", lote.size(), canal);
         for (NotificacionOutbox fila : lote) {
             if (enviadas >= tope) {
                 // El tope se alcanzó EN medio de la pasada: el resto de filas
                 // queda intacto (PENDIENTE, sin consumir intentos).
-                alertarTope(enviadas, tope);
-                return;
+                return enviadas;
             }
             if (enviar(fila)) {
                 enviadas++;
             }
-            if (Instant.now().isBefore(noEnviarAntesDe)) {
-                // Cuota del proveedor (429/402): corta la pasada entera; las
-                // filas restantes se reintentarán tras la espera.
-                return;
+            if (Instant.now().isBefore(esperaDe(canal))) {
+                // Cuota del proveedor (429/402): corta ESTE canal; el resto
+                // de canales de la misma pasada sigue adelante (issue #143).
+                break;
             }
         }
+        return enviadas;
     }
 
     /**
@@ -153,12 +189,15 @@ public class NotificacionesDispatcher {
         if (espera != null) {
             // Cuota agotada (issue #44): NO se quema el intento ni se marca
             // FALLIDA — la cuota vuelve y el envío debe poder reanudarse. La
-            // fila queda PENDIENTE con el error y la pasada se corta.
-            noEnviarAntesDe = Instant.now().plus(espera);
+            // espera se impone SÓLO al canal de la fila y nunca supera
+            // ESPERA_MAXIMA (issue #143), para no silenciarlo hasta el
+            // reinicio.
+            Duration limitada = limitarEspera(espera);
+            imponerEspera(fila.getCanal(), limitada);
             outbox.marcarEspera(fila, error);
-            log.error("ALERTA de cuota del proveedor: {} (fila {}). Despachador en espera "
-                            + "hasta {}; las filas pendientes no consumen intentos",
-                    error, fila.getId(), noEnviarAntesDe);
+            log.error("ALERTA de cuota del canal {}: {} (fila {}). Despachador en espera "
+                            + "hasta {}; las filas pendientes de este canal no consumen intentos",
+                    fila.getCanal(), error, fila.getId(), esperaDe(fila.getCanal()));
             return false;
         }
         int intentos = fila.getIntentos() + 1;
@@ -185,12 +224,33 @@ public class NotificacionesDispatcher {
     }
 
     /**
-     * Reinicia la espera de cuota impuesta por un 429/402. Sólo lo usan los
+     * Instante desde el que NO se envía por este canal (EPOCH = sin espera).
+     */
+    private synchronized Instant esperaDe(CanalNotificacion canal) {
+        Instant hasta = noEnviarAntesDe.get(canal);
+        return hasta == null ? Instant.EPOCH : hasta;
+    }
+
+    /** Impone la espera de cuota SÓLO a este canal (issue #143). */
+    private synchronized void imponerEspera(CanalNotificacion canal, Duration espera) {
+        noEnviarAntesDe.put(canal, Instant.now().plus(espera));
+    }
+
+    /**
+     * Tope superior de la espera de cuota (issue #143): un Retry-After
+     * enorme (p. ej. un día) no debe silenciar el canal hasta el reinicio.
+     */
+    static Duration limitarEspera(Duration espera) {
+        return espera.compareTo(ESPERA_MAXIMA) > 0 ? ESPERA_MAXIMA : espera;
+    }
+
+    /**
+     * Reinicia la espera de cuota de TODOS los canales. Sólo lo usan los
      * tests (no hay un caso de uso que lo llame en producción) para no tener
      * que esperar el Retry-After real en la suite.
      */
-    public void reiniciarEsperaCuota() {
-        noEnviarAntesDe = Instant.EPOCH;
+    public synchronized void reiniciarEsperaCuota() {
+        noEnviarAntesDe.clear();
     }
 
     private void enviarPorCanal(NotificacionOutbox fila) {
