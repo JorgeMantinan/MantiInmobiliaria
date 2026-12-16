@@ -11,6 +11,7 @@ import org.springframework.web.client.RestClient;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -22,7 +23,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 /**
  * Adaptador de avisos por Telegram: token obligatorio, chat_id obligatorio y
- * clasificación de errores del Bot API (4xx = chat/token inválido → definitivo,
+ * clasificación de errores del Bot API (429 = flood temporal → reintentable
+ * con espera, resto de 4xx = chat/token inválido → definitivo,
  * 5xx/red → reintentable). Cliente HTTP mockeado, cero red.
  */
 class TelegramBotAdapterTest {
@@ -92,6 +94,64 @@ class TelegramBotAdapterTest {
                 .isInstanceOfSatisfying(NotificacionException.class, e -> {
                     assertThat(e).hasMessage("Telegram rechazó la petición (HTTP 404)");
                     assertThat(e.esReintentable()).isFalse();
+                });
+
+        servidor.verify();
+    }
+
+    // ------------------------------------------------------------------
+    // 429 del Bot API (issue #143): flood temporal, NUNCA fallo definitivo
+    // ------------------------------------------------------------------
+
+    @Test
+    void enviar_conHttp429_lanzaFalloReintentableConElRetryAfterDelCuerpo() {
+        servidor.expect(requestTo(URL_OK))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("""
+                                {"ok":false,"error_code":429,\
+                                "description":"Too Many Requests: retry after 30",\
+                                "parameters":{"retry_after":30}}"""));
+
+        assertThatThrownBy(() -> adapter.enviar("-100123", "aviso"))
+                .isInstanceOfSatisfying(NotificacionException.class, e -> {
+                    assertThat(e).hasMessageContaining("HTTP 429");
+                    assertThat(e.esReintentable())
+                            .as("el flood de Telegram es temporal: la fila no debe caer a FALLIDA")
+                            .isTrue();
+                    assertThat(e.espera()).isEqualTo(Duration.ofSeconds(30));
+                });
+
+        servidor.verify();
+    }
+
+    @Test
+    void enviar_conHttp429SinRetryAfter_usaLaEsperaPorDefecto() {
+        servidor.expect(requestTo(URL_OK))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"ok\":false,\"error_code\":429}"));
+
+        assertThatThrownBy(() -> adapter.enviar("-100123", "aviso"))
+                .isInstanceOfSatisfying(NotificacionException.class, e -> {
+                    assertThat(e.esReintentable()).isTrue();
+                    assertThat(e.espera()).isEqualTo(Duration.ofSeconds(60));
+                });
+
+        servidor.verify();
+    }
+
+    @Test
+    void enviar_conHttp429ConCuerpoNoJson_usaLaEsperaPorDefecto() {
+        servidor.expect(requestTo(URL_OK))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
+                        .contentType(MediaType.TEXT_HTML)
+                        .body("<html><body>429 Too Many Requests</body></html>"));
+
+        assertThatThrownBy(() -> adapter.enviar("-100123", "aviso"))
+                .isInstanceOfSatisfying(NotificacionException.class, e -> {
+                    assertThat(e.esReintentable()).isTrue();
+                    assertThat(e.espera()).isEqualTo(Duration.ofSeconds(60));
                 });
 
         servidor.verify();
