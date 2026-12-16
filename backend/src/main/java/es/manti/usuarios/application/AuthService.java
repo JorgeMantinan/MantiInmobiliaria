@@ -16,6 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * Casos de uso de autenticación: registro, login email/password, rotación de
@@ -155,11 +156,11 @@ public class AuthService {
         return emitirSesion(usuario);
     }
 
-    /** Rota el refresh token presentado y emite la sesión nueva. */
+    /** Rota el refresh token presentado y emite la sesión nueva en SU familia. */
     @Transactional
     public AuthResult refrescar(String tokenEnClaro) {
-        Usuario usuario = refreshTokens.validarYRotar(tokenEnClaro);
-        return emitirSesion(usuario);
+        RotacionRefresh rotacion = refreshTokens.validarYRotar(tokenEnClaro);
+        return emitirSesion(rotacion);
     }
 
     /** Invalida el refresh token presentado y no falla si era inexistente. */
@@ -185,8 +186,29 @@ public class AuthService {
     }
 
     /**
-     * Emite la sesión (access + refresh) dentro de su transacción de
-     * escritura y con el usuario <b>releído de la BD</b>.
+     * Emite la sesión de un login/registro/Google: el refresh abre una
+     * familia de rotación <b>NUEVA</b> (issue #145).
+     */
+    private AuthResult emitirSesion(Usuario usuario) {
+        return emitirSesion(usuario, refreshTokens::emitir);
+    }
+
+    /**
+     * Emite la sesión justo después de <b>rotar</b> el refresh presentado: el
+     * token nuevo <b>hereda la familia</b> del token rotado (issue #145), así
+     * la ventana de gracia sólo puede perdonar el reuso dentro de la propia
+     * línea de rotación de la sesión.
+     */
+    private AuthResult emitirSesion(RotacionRefresh rotacion) {
+        return emitirSesion(rotacion.usuario(),
+                usuario -> refreshTokens.emitirEnFamilia(usuario, rotacion.familia()));
+    }
+
+    /**
+     * Núcleo común de emisión de la sesión (access + refresh) dentro de su
+     * transacción de escritura y con el usuario <b>releído de la BD</b>; el
+     * refresh en claro lo produce la estrategia {@code emisionDeRefresh}
+     * (familia nueva en un login, familia heredada tras una rotación).
      *
      * <p>Cierra la ventana TOCTOU entre la primera lectura del login y el
      * nacimiento del token: si la cuenta se desactiva (o se borra) en ese
@@ -201,7 +223,7 @@ public class AuthService {
      * en transacción aquí, {@link RefreshTokenService#emitir} se une a ella:
      * relectura, token y refresh se emiten de forma atómica.</p>
      */
-    private AuthResult emitirSesion(Usuario usuario) {
+    private AuthResult emitirSesion(Usuario usuario, Function<Usuario, String> emisionDeRefresh) {
         return transaccion.execute(estado -> {
             Usuario vigente = usuarios.findById(usuario.getId())
                     .orElseThrow(UsuarioNoEncontradoException::new);
@@ -209,7 +231,7 @@ public class AuthService {
                 throw new UsuarioInactivoException();
             }
             String access = jwtService.crearAccessToken(vigente);
-            String refresh = refreshTokens.emitir(vigente);
+            String refresh = emisionDeRefresh.apply(vigente);
             return new AuthResult(access, jwtService.segundosDeExpiracion(), refresh, vigente);
         });
     }

@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.UUID;
 
 /**
  * Refresh tokens opacos: emisión, validación con ROTACIÓN en cada uso y
@@ -54,13 +55,31 @@ public class RefreshTokenService {
     private final RefreshTokenRepository repository;
     private final AuthProperties properties;
 
-    /** Emite un refresh token nuevo para el usuario. */
+    /** Emite un refresh token nuevo para una sesión NUEVA (familia propia, issue #145). */
     @Transactional
     public String emitir(Usuario usuario) {
+        return emitirEnFamilia(usuario, UUID.randomUUID());
+    }
+
+    /**
+     * Emite un refresh token <b>DENTRO de la familia</b> del token recién
+     * rotado (issue #145): cada rotación hereda la {@code family_id} del
+     * token que cae, de modo que la línea de rotación de una sesión queda
+     * encadenada y la ventana de gracia sólo puede perdonar el reuso dentro
+     * de ella. Un login/registro nuevo en cambio llama a {@link #emitir},
+     * que abre familia distinta.
+     *
+     * @param usuario usuario dueño de la sesión
+     * @param familia familia heredada del token rotado
+     * @return el refresh token en claro (la cookie httpOnly)
+     */
+    @Transactional
+    public String emitirEnFamilia(Usuario usuario, UUID familia) {
         String enClaro = generar();
         RefreshToken token = new RefreshToken();
         token.setTokenHash(sha256(enClaro));
         token.setUsuario(usuario);
+        token.setFamilyId(familia);
         token.setExpiresAt(Instant.now().plus(properties.jwt().refreshTokenTtl()));
         token.setRevoked(false);
         repository.save(token);
@@ -68,8 +87,10 @@ public class RefreshTokenService {
     }
 
     /**
-     * Valida el token presentado y lo rota: devuelve el usuario y deja el token
-     * anterior invalidado (la siguiente petición emite uno nuevo con {@link #emitir}).
+     * Valida el token presentado y lo rota: devuelve el usuario y la familia
+     * de rotación a la que pertenece el token (para que la sesión que se emita
+     * después la herede, issue #145) y deja el token anterior invalidado (la
+     * siguiente petición emite uno nuevo con {@link #emitirEnFamilia}).
      *
      * <p>Un token recién rotado dentro de la ventana de gracia CON el
      * sucesor de la rotación todavía activo NO revoca la familia: se
@@ -77,7 +98,7 @@ public class RefreshTokenService {
      * (issue #16, multi-pestaña).</p>
      */
     @Transactional
-    public Usuario validarYRotar(String tokenEnClaro) {
+    public RotacionRefresh validarYRotar(String tokenEnClaro) {
         RefreshToken token = repository.findByTokenHash(sha256(tokenEnClaro))
                 .orElseThrow(TokenInvalidoException::new);
         if (token.isRevoked()) {
@@ -96,7 +117,7 @@ public class RefreshTokenService {
                                 + "(usuario {}, token rotado en {}); se emite sesión nueva "
                                 + "sin revocar la familia",
                         token.getUsuario().getId(), token.getRotatedAt());
-                return token.getUsuario();
+                return new RotacionRefresh(token.getUsuario(), token.getFamilyId());
             }
             // Reutilización de un token ya rotado: posible robo, se cierra la
             // sesión completa. La revocación usa REQUIRES_NEW en el adaptador:
@@ -121,7 +142,7 @@ public class RefreshTokenService {
         // de gracia.
         token.setRotatedAt(Instant.now());
         repository.save(token);
-        return usuario;
+        return new RotacionRefresh(usuario, token.getFamilyId());
     }
 
     /**
