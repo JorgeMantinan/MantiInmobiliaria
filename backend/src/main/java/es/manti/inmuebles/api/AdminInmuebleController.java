@@ -78,7 +78,8 @@ public class AdminInmuebleController {
             @ApiResponse(responseCode = "403", description = "Token sin rol ADMIN",
                     content = @Content(schema = @Schema(implementation = ProblemDetail.class)))})
     public ResponseEntity<CursorPage<InmuebleAdminSummary>> listar(
-            @Parameter(description = "Índice de página, empezando en 0 (se acota a >= 0)",
+            @Parameter(description = "Índice de página, empezando en 0 "
+                    + "(se acota a 0..10.000)",
                     example = "0")
             @RequestParam(defaultValue = "0") int page,
             @Parameter(description = "Tamaño de página, 1..100 (20 por defecto)", example = "20")

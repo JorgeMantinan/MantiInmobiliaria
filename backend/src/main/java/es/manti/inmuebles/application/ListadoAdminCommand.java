@@ -9,7 +9,7 @@ import es.manti.inmuebles.domain.EstadoInmueble;
  *
  * @param incluyeEliminados {@code true} ⇒ incluye también los inmuebles con
  *                          soft-delete (auditoría de borrados)
- * @param page              índice de página, 0-based (se acota a >= 0)
+ * @param page              índice de página, 0-based (se acota a 0..10.000)
  * @param size              filas por página (se acota a 1..100)
  */
 public record ListadoAdminCommand(
