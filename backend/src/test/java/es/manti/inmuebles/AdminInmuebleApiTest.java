@@ -412,6 +412,21 @@ class AdminInmuebleApiTest {
                 .andExpect(jsonPath("$.totalElements").value(3));
     }
 
+    /** Issue #155 — mismo techo de OFFSET que profesionales y solicitudes. */
+    @Test
+    void listar_conPaginaGigante_seAcotaAlTechoDePagina() throws Exception {
+        String municipio = municipioPrueba();
+        crearComoAdmin(municipio); // fixture pequeña: 1 fila
+
+        mockMvc.perform(get("/api/v1/admin/inmuebles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin())
+                        .param("municipio", municipio)
+                        .param("page", "99999"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(10_000))
+                .andExpect(jsonPath("$.content").isEmpty());
+    }
+
     @Test
     void listar_conFiltrosEstadoYMunicipio_sóloDevuelveCoincidencias() throws Exception {
         String municipio = municipioPrueba();

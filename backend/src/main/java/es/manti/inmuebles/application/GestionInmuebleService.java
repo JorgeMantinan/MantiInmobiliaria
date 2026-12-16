@@ -44,6 +44,9 @@ public class GestionInmuebleService {
     /** Tamaño de página del listado admin: se acota a 1..100 (skill api-rest). */
     static final int TAMANO_MAXIMO = 100;
 
+    /** Índice máximo de página del listado admin: corta OFFSET profundos (issue #155). */
+    static final int PAGINA_MAXIMA = 10_000;
+
     private final InmuebleRepository repository;
     private final InmuebleMediaRepository media;
     private final ConteoInmueblesCache conteoCache;
@@ -54,11 +57,11 @@ public class GestionInmuebleService {
      * borrados lógicos que la API pública nunca devuelve.
      *
      * @param comando filtros + {@code incluyeEliminados} + página/tamaño
-     *                (el servicio acota {@code page >= 0} y {@code size 1..100})
+     *                (el servicio acota {@code page 0..10.000} y {@code size 1..100})
      */
     @Transactional(readOnly = true)
     public ListadoAdminInmuebles listar(ListadoAdminCommand comando) {
-        int pagina = Math.max(0, comando.page());
+        int pagina = Math.clamp(comando.page(), 0, PAGINA_MAXIMA);
         int tamano = Math.clamp(comando.size(), 1, TAMANO_MAXIMO);
         InmuebleFiltros filtros = new InmuebleFiltros(
                 comando.estado(), null, comando.municipio(),
