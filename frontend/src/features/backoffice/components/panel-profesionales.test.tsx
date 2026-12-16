@@ -136,23 +136,30 @@ describe('PanelProfesionales', () => {
     expect(await screen.findByText('Luis Fontanero ahora está en estado Activo.')).toBeInTheDocument();
   });
 
-  it('si_el_patch_falla_la_fila_vuelve_a_pendiente_y_muestra_el_error', async () => {
+  it('si_el_patch_falla_la_fila_vuelve_a_pendiente_y_el_total_se_repone', async () => {
     const luis = profesional(7, 'Luis Fontanero');
+    const marta = profesional(8, 'Marta Reparadora');
     vi.mocked(apiFetch)
-      .mockResolvedValueOnce(pagina([luis]))
+      .mockResolvedValueOnce(pagina([luis, marta]))
       .mockRejectedValueOnce(new Error('la API está caída'));
 
     render(<PanelProfesionales />);
     expect(await screen.findByRole('heading', { name: 'Luis Fontanero' })).toBeInTheDocument();
+    // Total inicial de la pestaña: 2 (el optimismo lo descuenta al moderar).
+    expect(screen.getByText('2 profesionales con estado pendiente.')).toBeInTheDocument();
 
     const usuario = userEvent.setup();
-    await usuario.click(screen.getByRole('button', { name: 'Rechazar' }));
+    await usuario.click(
+      within(filaDe('Luis Fontanero')).getByRole('button', { name: 'Rechazar' }),
+    );
     await usuario.click(screen.getByRole('button', { name: 'Sí, rechazar' }));
 
     const error = await screen.findByRole('alert');
     expect(error).toHaveTextContent('la API está caída');
     expect(within(filaDe('Luis Fontanero')).getByText('Pendiente')).toBeInTheDocument();
     expect(within(filaDe('Luis Fontanero')).queryByText('Rechazado')).not.toBeInTheDocument();
+    // Rollback del optimismo: el contador de la pestaña vuelve a su valor inicial.
+    expect(screen.getByText('2 profesionales con estado pendiente.')).toBeInTheDocument();
   });
 
   it('muestra_el_vacio_de_la_pestana_cuando_no_hay_profesionales', async () => {
@@ -295,5 +302,66 @@ describe('PanelProfesionales', () => {
     expect(apiFetch).toHaveBeenLastCalledWith(
       '/api/v1/admin/profesionales?estado=PENDIENTE&page=1&size=20',
     );
+  });
+});
+
+describe('PanelProfesionales — carrera entre "cargar más" y la pestaña', () => {
+  it('la_respuesta_vieja_del_cargar_mas_no_pisa_la_pagina_de_la_pestana_nueva', async () => {
+    /**
+     * Orden de llamadas: (1) primera página de PENDIENTE con página
+     * siguiente, (2) "cargar más" de la página 1, (3) primera página de la
+     * pestaña ACTIVO. Se resuelve PRIMERO la nueva y DESPUÉS la vieja: sin
+     * invalidar la generación en el effect, la vieja pisaría la página y
+     * dejaría el esqueleto (resultado.estado ≠ estado actual).
+     */
+    let resolverVieja!: (valor: unknown) => void;
+    let resolverNueva!: (valor: unknown) => void;
+    vi.mocked(apiFetch)
+      .mockResolvedValueOnce(
+        pagina([profesional(1, 'Luis Fontanero')], { totalElements: 5, totalPages: 3 }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolver) => {
+            resolverVieja = resolver;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolver) => {
+            resolverNueva = resolver;
+          }),
+      );
+
+    const vista = render(<PanelProfesionales />);
+    expect(await screen.findByRole('heading', { name: 'Luis Fontanero' })).toBeInTheDocument();
+
+    // "Cargar más" en vuelo…
+    await userEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+    expect(apiFetch).toHaveBeenCalledTimes(2);
+
+    // …y cambio de pestaña mientras sigue en vuelo: fetch pendiente ⇒ esqueleto.
+    url.actual = 'estado=ACTIVO';
+    vista.rerender(<PanelProfesionales />);
+    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(3));
+    expect(screen.getByText('Cargando listado…')).toBeInTheDocument();
+
+    // Llega primero la página NUEVA (pestaña ACTIVO).
+    await act(async () => {
+      resolverNueva(pagina([profesional(2, 'Marta Activa', 'ACTIVO')]));
+    });
+    expect(await screen.findByRole('heading', { name: 'Marta Activa' })).toBeInTheDocument();
+
+    // …y DESPUÉS la respuesta VIEJA del "cargar más": debe descartarse.
+    await act(async () => {
+      resolverVieja(pagina([profesional(9, 'Fila vieja')], { page: 1, totalElements: 5 }));
+    });
+
+    // Sigue la página de la pestaña nueva: sin filas viejas ni esqueleto
+    // infinito (resultado.estado sigue siendo el de ACTIVO).
+    expect(screen.getByRole('heading', { name: 'Marta Activa' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Fila vieja' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Cargando listado…')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Luis Fontanero' })).not.toBeInTheDocument();
   });
 });
