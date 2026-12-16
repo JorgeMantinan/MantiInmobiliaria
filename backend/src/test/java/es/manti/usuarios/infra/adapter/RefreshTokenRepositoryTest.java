@@ -130,7 +130,8 @@ class RefreshTokenRepositoryTest {
                 .as("el sucesor vivo de la familia sí cuenta")
                 .isTrue();
         assertThat(repository.existeTokenActivoDeFamilia(usuarioId(), familiaAjena, haceUnMinuto))
-                .as("otra familia del mismo usuario NO cuenta")
+                .as("la otra familia del usuario sí tiene token activo: el false de una familia "
+                        + "desconocida diagnostica family_id, no ausencia de filas")
                 .isTrue();
         assertThat(repository.existeTokenActivoDeFamilia(usuarioId(), UUID.randomUUID(),
                 haceUnMinuto))
