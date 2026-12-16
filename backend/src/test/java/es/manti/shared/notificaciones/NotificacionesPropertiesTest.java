@@ -86,4 +86,15 @@ class NotificacionesPropertiesTest {
 
         assertThatCode(propiedades::validarConfiguracion).doesNotThrowAnyException();
     }
+
+    /** El techo por IP por encima del global SÓLO avisa (log.warn), no falla. */
+    @Test
+    void topePorOrigenMayorQueElGlobal_noFallaPeroEsInutil() {
+        NotificacionesProperties propiedades = new NotificacionesProperties(
+                false, null, null, 100, 500);
+
+        assertThatCode(propiedades::validarConfiguracion)
+                .as("combinación inútil pero legal: se loguea un warn, no se lanza")
+                .doesNotThrowAnyException();
+    }
 }

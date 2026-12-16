@@ -1,6 +1,7 @@
 package es.manti.shared.notificaciones;
 
 import jakarta.annotation.PostConstruct;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
@@ -21,7 +22,7 @@ import java.util.Locale;
  * <p>{@code topePorOrigen} (issue #143) es el techo de envíos por hora de
  * UNA IP origen: sin él, ~3 IPs con solicitudes legítimas pueden llenar el
  * cupo global y retrasar las notificaciones de los demás. Las filas SIN IP
- * (alertas de búsqueda y filas previas a V16) no se limitan por origen: sólo
+ * (alertas de búsqueda y filas previas a V17) no se limitan por origen: sólo
  * por el tope global.</p>
  *
  * <p>Esta clase vive en {@code shared} (issue #57): es configuración de la
@@ -31,6 +32,7 @@ import java.util.Locale;
  * <p>Los secretos llegan SÓLO por variables de entorno (skill config-secrets):
  * nunca se escriben literales aquí.</p>
  */
+@Slf4j
 @ConfigurationProperties(prefix = "manti.notificaciones")
 public record NotificacionesProperties(boolean enabled, Telegram telegram, Brevo brevo,
                                        int topePorHora, int topePorOrigen) {
@@ -50,6 +52,14 @@ public record NotificacionesProperties(boolean enabled, Telegram telegram, Brevo
             throw new IllegalStateException(
                     "manti.notificaciones.tope-por-origen debe ser >= 1 (recibido: " + topePorOrigen
                             + "): un 0 cortaría para siempre todo lo que tenga IP de origen");
+        }
+        if (topePorOrigen > topePorHora) {
+            // Combinación inútil (no ilegible): el tope global corta antes
+            // que el techo por IP, así que éste nunca llega a morder.
+            log.warn("manti.notificaciones.tope-por-origen ({}) es mayor que tope-por-hora ({}): "
+                            + "el techo por IP nunca llegará a aplicarse porque el tope global "
+                            + "corta antes — ¿typo en alguna de las dos variables?",
+                    topePorOrigen, topePorHora);
         }
     }
 
