@@ -15,6 +15,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -188,11 +189,47 @@ class AuthFlowTest {
     }
 
     /**
+     * Issue #145 — propagación de {@code family_id}: el sucesor de una
+     * rotación HEREDA la familia del token que cae (registro y refresh
+     * quedan en la misma familia) y un login nuevo abre familia distinta.
+     * Sólo así la ventana de gracia puede separar la segunda pestaña (misma
+     * familia) de un relogin posterior (otra familia).
+     */
+    @Test
+    void refresh_propagaLaFamiliaDelTokenRotado_yLoginNuevoAbreFamiliaNueva() throws Exception {
+        String email = emailNuevo();
+        Sesion registro = registrar(email);
+        assertThat(familiasDe(email))
+                .as("el registro nace con UNA sola familia")
+                .hasSize(1);
+
+        // Rotación A → B: el sucesor debe quedar en la MISMA familia.
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(registro.refreshCookie())
+                        .header(CABECERA_CSRF, "XMLHttpRequest"))
+                .andExpect(status().isOk());
+        assertThat(familiasDe(email))
+                .as("rotar no cambia de familia: A y B comparten family_id")
+                .hasSize(1);
+
+        // Login nuevo (otro dispositivo / relogin): familia NUEVA.
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","password":"%s"}
+                                """.formatted(email, PASSWORD)))
+                .andExpect(status().isOk());
+        assertThat(familiasDe(email))
+                .as("un login NO rotado abre una segunda familia")
+                .hasSize(2);
+    }
+
+    /**
      * Review de seguridad PR #137 (Bajo): logout y replay del token rotado
      * DENTRO de la ventana. El logout revoca sólo el token vigente (decisión
      * de producto, no familiar), así que el token rotado se queda sin
-     * sucesor ACTIVO creado tras la rotación: la gracia DENIEGA, el reuso
-     * devuelve 401 y cierra la familia entera.
+     * sucesor ACTIVO de su familia: la gracia DENIEGA, el reuso devuelve
+     * 401 y cierra la familia entera.
      */
     @Test
     void logout_replayDelTokenRotadoDentroDeLaVentana_devuelve401() throws Exception {
@@ -426,6 +463,14 @@ class AuthFlowTest {
         jdbc.update("UPDATE refresh_tokens SET rotated_at = NOW() - INTERVAL '60 seconds' "
                         + "WHERE rotated_at IS NOT NULL "
                         + "AND usuario_id = (SELECT id FROM usuarios WHERE email = ?)", email);
+    }
+
+    /** Familias de rotación distintas del usuario (issue #145). */
+    private List<UUID> familiasDe(String email) {
+        return jdbc.queryForList(
+                "SELECT DISTINCT family_id FROM refresh_tokens "
+                        + "WHERE usuario_id = (SELECT id FROM usuarios WHERE email = ?)",
+                UUID.class, email);
     }
 
     private String emailNuevo() {

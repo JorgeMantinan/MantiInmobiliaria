@@ -341,6 +341,12 @@ class PasswordResetApiTest {
                                 {"email":"%s","password":"%s"}
                                 """.formatted(email, PASSWORD_NUEVA)))
                 .andExpect(status().isOk());
+        assertThat(jdbc.queryForList(
+                "SELECT DISTINCT family_id FROM refresh_tokens "
+                        + "WHERE usuario_id = (SELECT id FROM usuarios WHERE email = ?)",
+                UUID.class, email))
+                .as("el relogin abre una familia NUEVA: F1 (A y B) y F2 (C)")
+                .hasSize(2);
 
         // Replay de A dentro de la ventana: la familia F1 no tiene sucesor
         // vivo (C es de F2) → la gracia deniega y el reuso cierra la sesión.
