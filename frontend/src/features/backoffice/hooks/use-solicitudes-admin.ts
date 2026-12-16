@@ -107,9 +107,13 @@ export function useSolicitudesAdmin(): EstadoSolicitudes & {
     try {
       const nueva = await listarSolicitudes(siguiente);
       if (!sigueVigente()) return;
+      // OFFSET estable: sólo se añaden filas aún no pintadas (una página
+      // solapada —p. ej. tras insertar filas nuevas— no duplica filas).
+      const idsCargados = new Set(anteriores.filas.map((fila) => fila.id));
+      const nuevas = nueva.content.filter((fila) => !idsCargados.has(fila.id));
       setResultado({
         ...anteriores,
-        filas: [...anteriores.filas, ...nueva.content],
+        filas: [...anteriores.filas, ...nuevas],
         indice: siguiente,
         totalPaginas: nueva.totalPages,
         total: nueva.totalElements,
