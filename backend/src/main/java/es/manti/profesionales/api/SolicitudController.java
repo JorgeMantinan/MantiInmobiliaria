@@ -29,6 +29,10 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
+import java.util.function.Predicate;
+
 /**
  * Solicitud de servicio desde el portal ({@code POST /api/v1/solicitudes},
  * permitAll). Protegida por rate limit por IP (10/hora), su outbox de
@@ -93,12 +97,39 @@ public class SolicitudController {
 
     /**
      * IP del solicitante con la MISMA fuente que el rate limit
-     * ({@code remoteAddr}; la estrategia de forward-headers la convierte en
-     * la real detrás del proxy). Alimenta el techo por origen de las
-     * notificaciones (issue #143); se guarda en el outbox y NO se loguea.
+     * ({@code remoteAddr}); la estrategia de forward-headers la convierte en
+     * la real detrás del proxy. La asunción de que el proxy SOBRESCRIBE
+     * {@code X-Forwarded-For} (y no lo concatena) está documentada en el
+     * javadoc de {@code AuthRateLimitFilter}: si el header llegara sin
+     * sobrescribir, un atacante ganaría ventanas nuevas por petición — aquí
+     * sólo implicaría guardar una IP falsa como clave de conteo.
+     *
+     * <p>Validación ANTES de persistir (review PR #152): con el proxy mal
+     * configurado {@code remoteAddr} puede traer basura o algo más largo que
+     * el {@code varchar(45)} (rompería el alta con un 500). Sólo se guarda
+     * si parsea como IP real; si no, {@code NULL} — esa fila queda sólo bajo
+     * el tope global. La IP se normaliza con {@code getHostAddress()} para
+     * que la misma máquina cuente siempre igual (p. ej. {@code ::ffff:a.b.c.d}
+     * y {@code a.b.c.d} son el mismo origen). Se guarda en el outbox y NUNCA
+     * se loguea.</p>
      */
     private static String ipOrigen(HttpServletRequest peticion) {
         String ip = peticion.getRemoteAddr();
-        return ip == null || ip.isBlank() ? null : ip;
+        if (ip == null || ip.isBlank() || ip.length() > 45 || !IP_LITERAL.test(ip)) {
+            return null;
+        }
+        try {
+            return InetAddress.getByName(ip).getHostAddress();
+        } catch (UnknownHostException noEsUnaIp) {
+            return null;
+        }
     }
+
+    /**
+     * Guardia barata para NO disparar resoluciones DNS con basura: sólo
+     * cadenas con dígitos, hexadecimales, puntos y dos puntos (la forma de
+     * cualquier IP literal) pasan al parseo estricto de {@link InetAddress}.
+     */
+    private static final Predicate<String> IP_LITERAL =
+            valor -> valor.matches("[0-9A-Fa-f:.]+") && (valor.contains(".") || valor.contains(":"));
 }
