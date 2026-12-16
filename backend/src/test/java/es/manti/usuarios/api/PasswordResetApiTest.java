@@ -311,19 +311,17 @@ class PasswordResetApiTest {
     }
 
     /**
-     * Residuo CONOCIDO de la ventana de gracia (issue #16, review de
-     * seguridad PR #137): tras un reset y un relogin RÁPIDO, el token
-     * emitido en el relogin se crea DESPUÉS del {@code rotated_at} del token
-     * replayado y está activo — cumple el "sucesor cronológico" que exige la
-     * condición 3 y la gracia CONCEDE el replay (200). Sin una columna
-     * {@code family_id} (fuera de alcance) no se distingue de la segunda
-     * pestaña; este test deja el comportamiento cubierto y documentado para
-     * que cualquier endurecimiento futuro lo haga fallar de forma visible.
+     * Issue #145 — el residuo del PR #137 ya NO existe: tras un reset y un
+     * relogin RÁPIDO, la sesión nueva nace en OTRA {@code family_id}, así que
+     * NO cuenta como sucesor de la rotación replayada y la ventana de gracia
+     * DENIEGA. El reuso fuera de gracia cierra la familia completa y devuelve
+     * 401 (antes de family_id este test asertaba 200: cualquier sesión creada
+     * tras la rotación valía como sucesor y el replay se perdonaba).
      */
     @Test
-    void reset_yReloginRapido_replayDelTokenRotado_enLaVentana_sePerdona_residualConocido() throws Exception {
+    void reset_yReloginRapido_replayDelTokenRotado_enLaVentana_devuelve401() throws Exception {
         String email = emailNuevo();
-        // A rota a B (rotated_at = T0) y B queda activa.
+        // A rota a B (rotated_at = T0) y B queda activa, ambas en la familia F1.
         CookieFamily familia = registrarYRefrescar(email);
 
         // Reset de contraseña: revoca TODA la familia (A y B).
@@ -335,20 +333,27 @@ class PasswordResetApiTest {
                                 """.formatted(token, PASSWORD_NUEVA)))
                 .andExpect(status().isNoContent());
 
-        // Relogin inmediato: emite C, creado DESPUÉS de T0 y activo.
+        // Relogin inmediato: emite C en una familia NUEVA (F2), creado
+        // después de T0 y activo — pero ya no es sucesor de A.
         mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"email":"%s","password":"%s"}
                                 """.formatted(email, PASSWORD_NUEVA)))
                 .andExpect(status().isOk());
+        assertThat(jdbc.queryForList(
+                "SELECT DISTINCT family_id FROM refresh_tokens "
+                        + "WHERE usuario_id = (SELECT id FROM usuarios WHERE email = ?)",
+                UUID.class, email))
+                .as("el relogin abre una familia NUEVA: F1 (A y B) y F2 (C)")
+                .hasSize(2);
 
-        // Replay de A dentro de la ventana: C es un sucesor cronológico
-        // activo → la gracia concede (RESIDUAL, ver javadoc).
+        // Replay de A dentro de la ventana: la familia F1 no tiene sucesor
+        // vivo (C es de F2) → la gracia deniega y el reuso cierra la sesión.
         mockMvc.perform(post("/api/v1/auth/refresh")
                         .cookie(familia.original())
                         .header("X-Requested-With", "XMLHttpRequest"))
-                .andExpect(status().isOk());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

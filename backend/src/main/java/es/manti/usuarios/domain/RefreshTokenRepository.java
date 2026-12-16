@@ -2,6 +2,7 @@ package es.manti.usuarios.domain;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Puerto de persistencia de refresh tokens. Implementado en infra por Spring Data JPA.
@@ -21,23 +22,23 @@ public interface RefreshTokenRepository {
     long revokeAllFromUsuario(Long usuarioId);
 
     /**
-     * ¿Existe un token SIN revocar del usuario creado DESPUÉS de un instante
-     * (issue #16, review de seguridad PR #137): el sucesor cronológico de una
-     * rotación. Lo usa la ventana de gracia del refresh: con sólo "hay algún
-     * token activo" bastaba una sesión de OTRO dispositivo (o un relogin
-     * posterior) para perdonar el replay tras un logout/reset; exigiendo el
-     * sucesor creado tras {@code rotated_at}, un token anterior a la rotación
-     * no vale.
+     * ¿Existe un token SIN revocar de la MISMA familia de rotación creado
+     * DESPUÉS de un instante (issues #16 y #145): el sucesor de la rotación.
+     * Lo usa la ventana de gracia del refresh: con sólo "hay algún token
+     * activo" bastaba una sesión de OTRO dispositivo para perdonar el replay;
+     * con sólo "creado tras rotated_at" bastaba cualquier relogin posterior.
+     * Acotado a la familia, sólo vale la propia línea de rotación.
      *
      * <p>Cubre el índice parcial {@code idx_refresh_tokens_usuario_activo}
      * (V12); el filtro de {@code created_at} se aplica sobre las filas del
      * índice.</p>
      *
-     * @param usuarioId  identificador del usuario
+     * @param usuarioId   identificador del usuario
+     * @param familia     familia de rotación del token replayado
      * @param creadoDesde instante mínimo de creación (el {@code rotated_at} de la rotación)
-     * @return true si hay un token activo creado después de ese instante
+     * @return true si la familia tiene un token activo creado después de ese instante
      */
-    boolean existeTokenActivoCreadoDesde(Long usuarioId, Instant creadoDesde);
+    boolean existeTokenActivoDeFamilia(Long usuarioId, UUID familia, Instant creadoDesde);
 
     /**
      * Borra los refresh tokens expirados con más de {@code diasRetencion}
