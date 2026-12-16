@@ -16,7 +16,7 @@
 --
 -- Tipo uuid (no bigint): la familia no es una entidad con tabla propia ni
 -- clave natural, y un self-FK a refresh_tokens(id) impediría purgar la raíz
--- antigua de una familia aún viva (V8/purga de caducados). gen_random_uuid()
+-- antigua de una familia aún viva (issue #8/purga de caducados). gen_random_uuid()
 -- (nativo en PG18, v4) basta como agrupador interno, jamás expuesto en la API.
 --
 -- Backfill: cada fila existente recibe su PROPIA familia (un uuid distinto por
@@ -26,6 +26,18 @@
 -- segunda pestaña revocaría la familia entera (logout total tras actualizar).
 -- Con backfill por fila, esa primera rotación ya hereda familia y la gracia
 -- sigue funcionando nada más desplegar.
+--
+-- LIMITACIÓN CONOCIDA del backfill (fail-closed, revisión de seguridad):
+-- una rotación ocurrida en la ventana ≤ grace-window (15 s) justo ANTES del
+-- despliegue deja el token rotado y su sucesor —ambos con family_id NULL— en
+-- familias distintas tras el UPDATE por fila. En lo que queda de esa ventana,
+-- la segunda pestaña de esa sesión se DENIEGA (401) en vez de conceder la
+-- gracia y el reuso detectado revoca la familia: corte hacia la SEGURIDAD,
+-- nunca un replay concedido por error, y el usuario sólo necesita reloguear.
+-- Afecta únicamente al straddle de deploy y a esa ventana mínima; a partir de
+-- la ventana todo es normal (la siguiente rotación hereda familia). No se
+-- reconstruye el parentesco con un CTE: la complejidad no compensa un caso de
+-- 15 s una sola vez por despliegue.
 --
 -- NOT NULL + DEFAULT: los INSERT sin familia (fixtures de test, inserts
 -- legados) reciben automáticamente una familia propia, igual que el backfill.
