@@ -88,8 +88,12 @@ public class NotificacionOutbox {
     /**
      * IP del solicitante (techo por ORIGEN, issue #143): clave de conteo del
      * presupuesto por IP del despachador. NULL en las filas de alertas (no
-     * tienen IP) y en las anteriores a V16 — a esas sólo les aplica el tope
+     * tienen IP) y en las anteriores a V17 — a esas sólo les aplica el tope
      * global. Dato PII: sólo se usa internamente y jamás se loguea.
+     *
+     * <p><b>Retención</b>: debería limpiarse con la purga del outbox cuando
+     * exista un job de purga; hoy el outbox no tiene purga (known limitation
+     * del issue #143), así que la IP vive mientras viva la fila.</p>
      */
     @Column(name = "origen_ip", length = 45)
     private String origenIp;

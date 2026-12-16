@@ -29,7 +29,7 @@ public interface NotificacionOutboxJpaRepository extends JpaRepository<Notificac
      *
      * <p><b>Techo por origen (issue #143)</b>: la subquery excluye las filas
      * cuya IP ya alcanzó el cupo en la ventana (así NO bloquean el lote FIFO
-     * de los demás). Las filas sin IP (alertas, previas a V16) pasan sin
+     * de los demás). Las filas sin IP (alertas, previas a V17) pasan sin
      * más. La tabla es pequeña y el conteo se apoya en
      * {@code idx_outbox_origen_envio}; el bloqueo {@code FOR UPDATE SKIP
      * LOCKED} sólo afecta a la query externa — la subquery sólo lee.</p>

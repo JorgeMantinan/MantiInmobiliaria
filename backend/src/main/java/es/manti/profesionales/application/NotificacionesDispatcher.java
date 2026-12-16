@@ -55,9 +55,12 @@ import java.util.Map;
  * tope global se lee en BD ANTES del lote y cada instancia envía después
  * fuera de esa transacción, así que pasadas simultáneas de N instancias
  * pueden exceder el tope en ≤ {@link #LOTE} filas POR INSTANCIA. No se
- * bloquea nada por esta contabilidad: el {@code SKIP LOCKED} ya impide
- * duplicar filas y la ventana de 1 h absorbe el exceso. Detalle en
- * {@code NotificacionOutboxRepository.enviadasDesde}.</p>
+ * bloquea nada por esta contabilidad: el {@code SKIP LOCKED} evita el solape
+ * entre lecturas concurrentes (el envío sigue siendo at-least-once entre la
+ * lectura y el marcado) y la ventana de 1 h absorbe el exceso. El techo
+ * POR ORIGEN se cuenta con el mismo criterio ({@code enviadasPorOrigen}) y
+ * también es best-effort entre instancias: mismo exceso ≤ LOTE×N, aquí por
+ * IP. Detalle en {@code NotificacionOutboxRepository.enviadasDesde}.</p>
  *
  * <p>Al ser un envío <i>at-least-once</i>, si el proceso muere tras el envío y
  * antes del marcado, la fila se reenvía; los proveedores son idempotentes a
@@ -196,7 +199,7 @@ public class NotificacionesDispatcher {
 
     /**
      * ¿Le queda cupo a la IP de la fila en la ventana? Las filas SIN origen
-     * (alertas issue #96 y previas a V16) sólo se limitan por el tope global.
+     * (alertas issue #96 y previas a V17) sólo se limitan por el tope global.
      */
     private static boolean cupoDeOrigenLibre(NotificacionOutbox fila,
                                              Map<String, Long> enviadasPorOrigen,
@@ -286,6 +289,11 @@ public class NotificacionesDispatcher {
     /**
      * Tope superior de la espera de cuota (issue #143): un Retry-After
      * enorme (p. ej. un día) no debe silenciar el canal hasta el reinicio.
+     *
+     * <p>Recortar a 60 min es un TRADE-OFF DELIBERADO del issue #143: se
+     * prefiere un reintento temprano —que como mucho provoca otro 429, sin
+     * quemar intentos— a dejar el canal mudo hasta el reinicio. No hay
+     * backoff creciente a propósito.</p>
      */
     static Duration limitarEspera(Duration espera) {
         return espera.compareTo(ESPERA_MAXIMA) > 0 ? ESPERA_MAXIMA : espera;

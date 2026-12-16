@@ -28,7 +28,7 @@ public interface NotificacionOutboxRepository {
      * ya alcanzó {@code topePorOrigen} envíos en la ventana —si lo hicieran,
      * su antigüedad las colocaría SIEMPRE al frente del lote FIFO y
      * bloquearían el paso de los demás—. Las filas SIN origen (alertas,
-     * previas a V16) no se limitan: sólo les aplica el tope global.</p>
+     * previas a V17) no se limitan: sólo les aplica el tope global.</p>
      *
      * @param canal          canal a despachar
      * @param lote           tamaño máximo del lote
@@ -42,6 +42,12 @@ public interface NotificacionOutboxRepository {
      * Envíos de la ventana AGRUPADOS por origen (issue #143): base con la que
      * el despachador aplica el techo por origen DENTRO de la pasada, en UNA
      * query (sin N+1 sobre el lote).
+     *
+     * <p>Al igual que {@link #enviadasDesde}, el conteo por origen es
+     * BEST-EFFORT entre instancias: se lee antes del lote y sin transacción
+     * atómica con los envíos, así que el exceso posible por pasada
+     * simultánea es ≤ LOTE×N filas por IP (mismo criterio que el tope
+     * global).</p>
      *
      * @param desde   inicio de la ventana (hace 1 hora)
      * @param origenes IPs no nulas presentes en el lote
@@ -76,8 +82,10 @@ public interface NotificacionOutboxRepository {
      * tope puede excederse en ≤ LOTE (20) filas POR INSTANCIA —el exceso
      * total, ≤ LOTE×N—. Se acepta a propósito: hacerlo atómico exigiría
      * bloquear filas o un UPDATE por envío para una contabilidad que la
-     * ventana de 1 h absorbe sola. El {@code SKIP LOCKED} garantiza que las
-     * filas NO se envían dos veces; sólo la contabilidad es best-effort.</p>
+     * ventana de 1 h absorbe sola. El {@code SKIP LOCKED} evita el solape
+     * entre LECTURAS concurrentes; el envío sigue siendo at-least-once entre
+     * la lectura y el marcado, así que la exclusividad real de las filas no
+     * la da el lock — sólo la contabilidad es best-effort.</p>
      *
      * @param desde inicio de la ventana (hace 1 hora)
      * @return envíos en la ventana
