@@ -158,6 +158,43 @@ class TelegramBotAdapterTest {
     }
 
     @Test
+    void enviar_conHttp429YRetryAfterNegativo_usaLaEsperaPorDefecto() {
+        servidor.expect(requestTo(URL_OK))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"ok\":false,\"error_code\":429,\"parameters\":{\"retry_after\":-5}}"));
+
+        assertThatThrownBy(() -> adapter.enviar("-100123", "aviso"))
+                .isInstanceOfSatisfying(NotificacionException.class, e -> {
+                    assertThat(e.esReintentable()).isTrue();
+                    assertThat(e.espera())
+                            .as("un retry_after negativo no es una espera utilizable")
+                            .isEqualTo(Duration.ofSeconds(60));
+                });
+
+        servidor.verify();
+    }
+
+    @Test
+    void enviar_conHttp429YRetryAfterNoNumerico_usaLaEsperaPorDefecto() {
+        servidor.expect(requestTo(URL_OK))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"ok\":false,\"error_code\":429,"
+                                + "\"parameters\":{\"retry_after\":\"pronto\"}}"));
+
+        assertThatThrownBy(() -> adapter.enviar("-100123", "aviso"))
+                .isInstanceOfSatisfying(NotificacionException.class, e -> {
+                    assertThat(e.esReintentable()).isTrue();
+                    assertThat(e.espera())
+                            .as("un retry_after no numérico cae al default de 60 s")
+                            .isEqualTo(Duration.ofSeconds(60));
+                });
+
+        servidor.verify();
+    }
+
+    @Test
     void enviar_conHttp5xx_lanzaFalloReintentable() {
         servidor.expect(requestTo(URL_OK))
                 .andRespond(withStatus(HttpStatus.BAD_GATEWAY));

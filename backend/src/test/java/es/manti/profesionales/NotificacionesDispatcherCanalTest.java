@@ -107,6 +107,40 @@ class NotificacionesDispatcherCanalTest {
         assertThat(entero(email, "intentos")).isEqualTo(1);
     }
 
+    /** Caso espejo: el gate de un 429 de TELEGRAM no debe silenciar al EMAIL. */
+    @Test
+    void despachar_con429DeTelegram_silenciaSoloTelegramYElEmailSigueSaliendo() {
+        long telegramFila = filaTelegram();
+        long emailPasada = filaEmail();
+        doThrow(NotificacionException.reintentable(
+                        "Telegram limitó el envío (HTTP 429)", Duration.ofHours(1)))
+                .doNothing()
+                .when(telegram).enviar(any(), any());
+
+        dispatcher.despachar();
+
+        // Misma pasada: EMAIL sale ENVIADA y TELEGRAM queda PENDIENTE sin
+        // consumir intentos (el 429 sólo afecta a SU canal).
+        assertThat(FixturesProfesionales.estadoOutbox(jdbc, emailPasada)).isEqualTo("ENVIADA");
+        assertThat(FixturesProfesionales.estadoOutbox(jdbc, telegramFila)).isEqualTo("PENDIENTE");
+        assertThat(entero(telegramFila, "intentos")).isZero();
+        verify(telegram, times(1)).enviar(anyString(), anyString());
+
+        // Pasada siguiente con el gate de TELEGRAM activo: un email NUEVO
+        // sigue saliendo — el javadoc del despachador promete "y al revés".
+        long emailConGate = filaEmail();
+        dispatcher.despachar();
+        assertThat(FixturesProfesionales.estadoOutbox(jdbc, emailConGate)).isEqualTo("ENVIADA");
+        verify(telegram, times(1)).enviar(anyString(), anyString());
+
+        // Pasada la espera, Telegram se reanuda con UN sólo intento consumido.
+        dispatcher.reiniciarEsperaCuota();
+        dispatcher.despachar();
+        verify(telegram, times(2)).enviar(anyString(), anyString());
+        assertThat(FixturesProfesionales.estadoOutbox(jdbc, telegramFila)).isEqualTo("ENVIADA");
+        assertThat(entero(telegramFila, "intentos")).isEqualTo(1);
+    }
+
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
