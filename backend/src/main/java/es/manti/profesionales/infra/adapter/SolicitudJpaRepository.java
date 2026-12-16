@@ -12,8 +12,12 @@ import java.util.List;
 /** Repositorio JPA de solicitudes (implementación interna del puerto). */
 public interface SolicitudJpaRepository extends JpaRepository<Solicitud, Long> {
 
+    /**
+     * Página del listado del backoffice: {@code creado_en DESC, id DESC} como
+     * orden TOTAL para que el OFFSET sea estable entre páginas (issue #150).
+     */
     @Query("SELECT s FROM Solicitud s ORDER BY s.creadoEn DESC, s.id DESC")
-    List<Solicitud> ultimas(Pageable pageable);
+    List<Solicitud> pagina(Pageable pageable);
 
     /** (id, slug) de los gremios pedidos por esas solicitudes en UNA sola query. */
     @Query("""

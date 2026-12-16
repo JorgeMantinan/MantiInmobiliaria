@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AVISO_ERROR } from '@/components/ui/avisos';
+import { Boton } from '@/components/ui/boton';
 import { etiquetaEstado } from '../formato';
 import { useProfesionalesAdmin } from '../hooks/use-profesionales-admin';
 import { ESTADOS_PROFESIONAL, esEstadoProfesional } from '../types';
@@ -19,16 +20,38 @@ function estadoDesdeUrl(valor: string | null): EstadoProfesional {
 
 /**
  * Moderación de profesionales: el filtro va en la URL (`?estado=`) para que
- * la pestaña sea enlazable; la carga y el cambio optimista viven en el hook.
+ * la pestaña sea enlazable; la carga paginada (envelope `CursorPage` +
+ * "cargar más", issue #150) y el cambio optimista viven en el hook.
  */
 export function PanelProfesionales() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const estado = estadoDesdeUrl(searchParams.get('estado'));
-  const { cargando, profesionales, error, aviso, errorAccion, enVuelo, moderar, reintentar } =
-    useProfesionalesAdmin(estado);
+  const {
+    cargando,
+    profesionales,
+    total,
+    hayMas,
+    cargandoMas,
+    error,
+    errorMas,
+    aviso,
+    errorAccion,
+    enVuelo,
+    moderar,
+    reintentar,
+    cargarMas,
+  } = useProfesionalesAdmin(estado);
   /** Un PATCH en vuelo: ni cambios de pestaña ni recargas que lo pisen. */
   const moderacionEnVuelo = enVuelo.length > 0;
+
+  /** Contador: el total del backend; sin él, sólo lo ya cargado. */
+  const contador =
+    total !== null
+      ? total === 1
+        ? '1 profesional'
+        : `${total} profesionales`
+      : `${profesionales.length} profesionales cargados`;
 
   function cambiarPestana(nuevo: EstadoProfesional): void {
     router.replace(`/admin/profesionales?estado=${nuevo}`, { scroll: false });
@@ -90,10 +113,7 @@ export function PanelProfesionales() {
         ) : (
           <>
             <p className="text-sm text-texto-suave">
-              {profesionales.length === 1
-                ? '1 profesional'
-                : `${profesionales.length} profesionales`}{' '}
-              con estado {etiquetaEstado(estado).toLowerCase()}.
+              {`${contador} con estado ${etiquetaEstado(estado).toLowerCase()}.${hayMas ? ' Hay más resultados por cargar.' : ''}`}
             </p>
             <ul className="mt-4 flex list-none flex-col gap-4">
               {profesionales.map((profesional) => (
@@ -105,6 +125,22 @@ export function PanelProfesionales() {
                 />
               ))}
             </ul>
+            {errorMas !== null ? (
+              <p role="alert" className={`mt-4 ${AVISO_ERROR}`}>
+                {errorMas}
+              </p>
+            ) : null}
+            {hayMas ? (
+              <div className="mt-6 flex justify-center">
+                <Boton
+                  variante="secundario"
+                  disabled={cargandoMas || moderacionEnVuelo}
+                  onClick={() => void cargarMas()}
+                >
+                  {cargandoMas ? 'Cargando…' : 'Cargar más'}
+                </Boton>
+              </div>
+            ) : null}
           </>
         )}
       </div>

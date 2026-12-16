@@ -46,6 +46,12 @@ public class SolicitudService {
     /** Código HTTP que se guarda como respuesta original del alta (201 Created). */
     static final int CODIGO_ALTA = 201;
 
+    /** Tamaño de página del listado admin: se acota a 1..100 (skill api-rest). */
+    static final int TAMANO_MAXIMO = 100;
+
+    /** Índice máximo de página del listado admin: corta OFFSET profundos (issue #150). */
+    static final int PAGINA_MAXIMA = 10_000;
+
     private final SolicitudRepository solicitudes;
     private final GremioService gremios;
     private final NotificacionOutboxService outbox;
@@ -178,23 +184,34 @@ public class SolicitudService {
     }
 
     /**
-     * Las últimas solicitudes para el backoffice (MVP sin paginación: se piden
-     * como máximo 50). Los gremios se resuelven en UNA sola query.
+     * Página del listado del backoffice (OFFSET, más recientes primero), ya
+     * con los totales para el envelope {@code CursorPage} (issue #150). Los
+     * gremios se resuelven en UNA sola query.
+     *
+     * @param page índice 0-based (el servicio lo acota a 0..10.000)
+     * @param size tamaño de página (el servicio lo acota a 1..100)
      */
     @Transactional(readOnly = true)
-    public List<SolicitudResumen> listarUltimas(int limite) {
-        List<Solicitud> filas = solicitudes.ultimas(limite);
+    public ListadoAdminSolicitudes listar(int page, int size) {
+        int pagina = Math.clamp(page, 0, PAGINA_MAXIMA);
+        int tamano = Math.clamp(size, 1, TAMANO_MAXIMO);
+        List<Solicitud> filas = solicitudes.pagina(pagina, tamano);
+        long total = solicitudes.contar();
+        Long totalPaginas = (total + tamano - 1) / tamano;
         if (filas.isEmpty()) {
-            return List.of();
+            return new ListadoAdminSolicitudes(List.of(), pagina, total, totalPaginas);
         }
         Map<Long, List<String>> gremiosPedidos = solicitudes.slugsDeGremios(
                 filas.stream().map(Solicitud::getId).toList());
-        return filas.stream()
+        List<SolicitudResumen> resumenes = filas.stream()
                 .map(fila -> new SolicitudResumen(
                         fila.getId(), fila.getNombreContacto(), fila.getEmailContacto(),
                         fila.getTelefono(), fila.getMunicipio(), fila.getDescripcion(),
                         fila.getEstado(), gremiosPedidos.getOrDefault(fila.getId(), List.of()),
                         fila.getCreadoEn()))
                 .toList();
+        log.debug("Listado admin de solicitudes: página {} con {} filas (total {})",
+                pagina, resumenes.size(), total);
+        return new ListadoAdminSolicitudes(resumenes, pagina, total, totalPaginas);
     }
 }

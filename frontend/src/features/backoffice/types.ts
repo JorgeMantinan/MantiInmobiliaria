@@ -34,9 +34,13 @@ export type InmuebleAdminResumen = InmuebleResumen &
     eliminadoEn: string | null;
   }>;
 
-/** `CursorPage<InmuebleAdminSummary>`: página OFFSET del listado admin. */
-export type PaginaAdminInmuebles = Readonly<{
-  content: readonly InmuebleAdminResumen[];
+/**
+ * `CursorPage<T>` del backend (issues #19 y #150): página OFFSET de un
+ * listado del backoffice. `nextCursor` es SIEMPRE null aquí (el cursor es
+ * de los listados públicos).
+ */
+export type PaginaAdmin<T> = Readonly<{
+  content: readonly T[];
   /** Índice de la página (0-based) devuelta por el backend. */
   page: number;
   /** Total de filas del filtro: SIEMPRE presente en el listado admin. */
@@ -46,6 +50,9 @@ export type PaginaAdminInmuebles = Readonly<{
   /** Siempre null: el backoffice pagina por OFFSET, no por cursor. */
   nextCursor: string | null;
 }>;
+
+/** `CursorPage<InmuebleAdminSummary>`: página OFFSET del listado admin. */
+export type PaginaAdminInmuebles = PaginaAdmin<InmuebleAdminResumen>;
 
 /**
  * `InmuebleRequest` del backend (POST/PUT de `/api/v1/admin/inmuebles`).

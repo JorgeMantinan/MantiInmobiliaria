@@ -2887,11 +2887,11 @@ endif::internal-generation[]
 
 `GET /api/v1/admin/profesionales`
 
-Lista profesionales por estado
+Lista profesionales del backoffice por estado
 
 ===== Description
 
-Lista simple SIN paginación (MVP): devuelve todos los profesionales del estado indicado, más recientes primero, con sus gremios en `slug`. Si se omite `estado`, devuelve todos.
+Envelope `CursorPage` (`content, page, totalElements, totalPages, nextCursor`) paginado por OFFSET (`page` 0-based, `size` acotado a 1..100). Más recientes primero, con sus gremios en `slug`. Si se omite `estado`, incluye todos. `totalElements`/`totalPages` viajan SIEMPRE (el COUNT del backoffice es barato) y `nextCursor` es siempre null.
 
 
 // markup not found, no include::{specDir}api/v1/admin/profesionales/GET/spec.adoc[opts=optional]
@@ -2916,12 +2916,24 @@ Lista simple SIN paginación (MVP): devuelve todos los profesionales del estado 
 | null
 | 
 
+| page
+| Índice de página, empezando en 0 (se acota a 0..10.000) 
+| -
+| 0
+| 
+
+| size
+| Tamaño de página, 1..100 (20 por defecto) 
+| -
+| 20
+| 
+
 |===
 
 
 ===== Return Type
 
-array[<<ProfesionalAdminResponse>>]
+<<CursorPageProfesionalAdminResponse>>
 
 
 ===== Content Type
@@ -2937,8 +2949,8 @@ array[<<ProfesionalAdminResponse>>]
 
 
 | 200
-| Lista de profesionales (array)
-| List[<<ProfesionalAdminResponse>>] 
+| Página de profesionales (envelope CursorPage)
+|  <<CursorPageProfesionalAdminResponse>>
 
 
 | 400
@@ -3107,11 +3119,11 @@ endif::internal-generation[]
 
 `GET /api/v1/admin/solicitudes`
 
-Lista las últimas solicitudes
+Lista las solicitudes del backoffice
 
 ===== Description
 
-Devuelve las 50 solicitudes más recientes (array plano, sin paginación — MVP) con sus gremios pedidos en `slug`.
+Envelope `CursorPage` (`content, page, totalElements, totalPages, nextCursor`) paginado por OFFSET (`page` 0-based, `size` acotado a 1..100), más recientes primero, con sus gremios pedidos en `slug`. `totalElements`/`totalPages` viajan SIEMPRE (el COUNT del backoffice es barato) y `nextCursor` es siempre null.
 
 
 // markup not found, no include::{specDir}api/v1/admin/solicitudes/GET/spec.adoc[opts=optional]
@@ -3124,11 +3136,30 @@ Devuelve las 50 solicitudes más recientes (array plano, sin paginación — MVP
 
 
 
+====== Query Parameters
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| page
+| Índice de página, empezando en 0 (se acota a 0..10.000) 
+| -
+| 0
+| 
+
+| size
+| Tamaño de página, 1..100 (20 por defecto) 
+| -
+| 20
+| 
+
+|===
 
 
 ===== Return Type
 
-array[<<SolicitudAdminResponse>>]
+<<CursorPageSolicitudAdminResponse>>
 
 
 ===== Content Type
@@ -3144,8 +3175,8 @@ array[<<SolicitudAdminResponse>>]
 
 
 | 200
-| Solicitudes más recientes (array, máx. 50)
-| List[<<SolicitudAdminResponse>>] 
+| Página de solicitudes (envelope CursorPage)
+|  <<CursorPageSolicitudAdminResponse>>
 
 
 | 401
@@ -4079,6 +4110,106 @@ Página de un listado paginado
 | 
 | 
 |   List   of <<InmuebleSummary>>
+| Filas de la página
+|     
+
+| page
+| 
+| 
+|   Integer  
+| Índice de la página actual, empezando en 0
+| int32    
+
+| totalElements
+| 
+| 
+|   Long  
+| Total de filas que cumplen el filtro (sólo la primera página de los listados por cursor)
+| int64    
+
+| totalPages
+| 
+| 
+|   Long  
+| Total de páginas (sólo cuando se conoce totalElements)
+| int64    
+
+| nextCursor
+| 
+| 
+|   String  
+| Cursor opaco para la página siguiente; null si no hay más páginas
+|     
+
+|===
+
+
+
+[#CursorPageProfesionalAdminResponse]
+=== _CursorPageProfesionalAdminResponse_ 
+
+Página de un listado paginado
+
+
+[.fields-CursorPageProfesionalAdminResponse]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| content
+| 
+| 
+|   List   of <<ProfesionalAdminResponse>>
+| Filas de la página
+|     
+
+| page
+| 
+| 
+|   Integer  
+| Índice de la página actual, empezando en 0
+| int32    
+
+| totalElements
+| 
+| 
+|   Long  
+| Total de filas que cumplen el filtro (sólo la primera página de los listados por cursor)
+| int64    
+
+| totalPages
+| 
+| 
+|   Long  
+| Total de páginas (sólo cuando se conoce totalElements)
+| int64    
+
+| nextCursor
+| 
+| 
+|   String  
+| Cursor opaco para la página siguiente; null si no hay más páginas
+|     
+
+|===
+
+
+
+[#CursorPageSolicitudAdminResponse]
+=== _CursorPageSolicitudAdminResponse_ 
+
+Página de un listado paginado
+
+
+[.fields-CursorPageSolicitudAdminResponse]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| content
+| 
+| 
+|   List   of <<SolicitudAdminResponse>>
 | Filas de la página
 |     
 
