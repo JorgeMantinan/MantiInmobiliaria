@@ -72,7 +72,7 @@ public class RefreshTokenService {
      * @return el refresh token en claro (la cookie httpOnly)
      */
     @Transactional
-    public String emitirEnFamilia(Usuario usuario, UUID familia) {
+    String emitirEnFamilia(Usuario usuario, UUID familia) {
         String enClaro = generar();
         RefreshToken token = new RefreshToken();
         token.setTokenHash(sha256(enClaro));
