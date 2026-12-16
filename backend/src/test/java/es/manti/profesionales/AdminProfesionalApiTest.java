@@ -226,6 +226,37 @@ class AdminProfesionalApiTest {
     }
 
     @Test
+    void listar_conTamanoMayorQueElTecho_seAcotaA100() throws Exception {
+        // 101 filas: sin acotar, size=500 devolvería 101 en UNA página.
+        String unico = UUID.randomUUID().toString();
+        for (int i = 1; i <= 101; i++) {
+            FixturesProfesionales.profesional(jdbc,
+                    "it-pro-techo-" + i + "-" + unico + "@example.com", "PENDIENTE");
+        }
+
+        mockMvc.perform(get("/api/v1/admin/profesionales")
+                        .param("estado", "PENDIENTE")
+                        .param("size", "500")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(100)))
+                .andExpect(jsonPath("$.totalElements").value(101))
+                .andExpect(jsonPath("$.totalPages").value(2));
+    }
+
+    @Test
+    void listar_conPaginaGigante_seAcotaAlTechoDePagina() throws Exception {
+        // page=99.999 se acota a 10.000: la página devuelta lo refleja y,
+        // con esa profundidad de OFFSET, no puede haber filas.
+        mockMvc.perform(get("/api/v1/admin/profesionales")
+                        .param("page", "99999")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(10_000))
+                .andExpect(jsonPath("$.content").isEmpty());
+    }
+
+    @Test
     void listar_comoAdmin_conEstadoInvalido_devuelve400() throws Exception {
         mockMvc.perform(get("/api/v1/admin/profesionales")
                         .param("estado", "INVENTADO")
@@ -340,6 +371,17 @@ class AdminProfesionalApiTest {
                 .andExpect(jsonPath("$.page").value(1))
                 .andExpect(jsonPath("$.totalElements").value(3))
                 .andExpect(jsonPath("$.nextCursor").value(nullValue()));
+    }
+
+    @Test
+    void listarSolicitudes_conPaginaGigante_seAcotaAlTechoDePagina() throws Exception {
+        // Mismo techo de OFFSET que profesionales (PAGINA_MAXIMA = 10.000).
+        mockMvc.perform(get("/api/v1/admin/solicitudes")
+                        .param("page", "99999")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(10_000))
+                .andExpect(jsonPath("$.content").isEmpty());
     }
 
     // ------------------------------------------------------------------

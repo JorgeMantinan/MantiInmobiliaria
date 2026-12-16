@@ -4,8 +4,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Fila del backoffice de solicitudes (últimas 50; MVP sin paginación —
- * documentado como TODO en la spec).
+ * Fila del backoffice de solicitudes (página OFFSET, issue #150).
  */
 public record SolicitudAdminResponse(Long id, String nombreContacto, String emailContacto,
                                      String telefono, String municipio, String descripcion,

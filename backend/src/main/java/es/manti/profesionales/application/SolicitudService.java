@@ -49,6 +49,9 @@ public class SolicitudService {
     /** Tamaño de página del listado admin: se acota a 1..100 (skill api-rest). */
     static final int TAMANO_MAXIMO = 100;
 
+    /** Índice máximo de página del listado admin: corta OFFSET profundos (issue #150). */
+    static final int PAGINA_MAXIMA = 10_000;
+
     private final SolicitudRepository solicitudes;
     private final GremioService gremios;
     private final NotificacionOutboxService outbox;
@@ -185,18 +188,18 @@ public class SolicitudService {
      * con los totales para el envelope {@code CursorPage} (issue #150). Los
      * gremios se resuelven en UNA sola query.
      *
-     * @param page índice 0-based (el servicio lo acota a {@code >= 0})
+     * @param page índice 0-based (el servicio lo acota a 0..10.000)
      * @param size tamaño de página (el servicio lo acota a 1..100)
      */
     @Transactional(readOnly = true)
     public ListadoAdminSolicitudes listar(int page, int size) {
-        int pagina = Math.max(0, page);
+        int pagina = Math.clamp(page, 0, PAGINA_MAXIMA);
         int tamano = Math.clamp(size, 1, TAMANO_MAXIMO);
         List<Solicitud> filas = solicitudes.pagina(pagina, tamano);
         long total = solicitudes.contar();
+        Long totalPaginas = (total + tamano - 1) / tamano;
         if (filas.isEmpty()) {
-            return new ListadoAdminSolicitudes(List.of(), pagina, total,
-                    (total + tamano - 1) / tamano);
+            return new ListadoAdminSolicitudes(List.of(), pagina, total, totalPaginas);
         }
         Map<Long, List<String>> gremiosPedidos = solicitudes.slugsDeGremios(
                 filas.stream().map(Solicitud::getId).toList());
@@ -209,7 +212,6 @@ public class SolicitudService {
                 .toList();
         log.debug("Listado admin de solicitudes: página {} con {} filas (total {})",
                 pagina, resumenes.size(), total);
-        return new ListadoAdminSolicitudes(resumenes, pagina, total,
-                (total + tamano - 1) / tamano);
+        return new ListadoAdminSolicitudes(resumenes, pagina, total, totalPaginas);
     }
 }
