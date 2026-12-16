@@ -25,26 +25,44 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class GestionProfesionalService {
 
+    /** Tamaño de página del listado admin: se acota a 1..100 (skill api-rest). */
+    static final int TAMANO_MAXIMO = 100;
+
     private final ProfesionalRepository profesionales;
 
     /**
+     * Página del listado del backoffice (OFFSET, orden
+     * {@code creado_en DESC, id DESC}). Sólo lo usa el rol ADMIN.
+     *
      * @param estado {@code PENDIENTE}, {@code ACTIVO} o {@code RECHAZADO};
      *                {@code null} devuelve todos
+     * @param page   índice 0-based (el servicio lo acota a {@code >= 0})
+     * @param size   tamaño de página (el servicio lo acota a 1..100)
+     * @return filas de la página + totales para el envelope {@code CursorPage}
+     *         (issue #150)
      */
     @Transactional(readOnly = true)
-    public List<ProfesionalResumen> listar(EstadoProfesional estado) {
-        List<Profesional> filas = profesionales.porEstado(estado);
+    public ListadoAdminProfesionales listar(EstadoProfesional estado, int page, int size) {
+        int pagina = Math.max(0, page);
+        int tamano = Math.clamp(size, 1, TAMANO_MAXIMO);
+        List<Profesional> filas = profesionales.porEstado(estado, pagina, tamano);
+        long total = profesionales.contar(estado);
         if (filas.isEmpty()) {
-            return List.of();
+            return new ListadoAdminProfesionales(List.of(), pagina, total,
+                    (total + tamano - 1) / tamano);
         }
         Map<Long, List<String>> gremios = profesionales.slugsDeGremios(
                 filas.stream().map(Profesional::getId).toList());
-        return filas.stream()
+        List<ProfesionalResumen> resumenes = filas.stream()
                 .map(fila -> new ProfesionalResumen(
                         fila.getId(), fila.getNombre(), fila.getEmail(), fila.getTelefono(),
                         fila.getMunicipio(), fila.getEstado(),
                         gremios.getOrDefault(fila.getId(), List.of()), fila.getCreadoEn()))
                 .toList();
+        log.debug("Listado admin de profesionales: página {} con {} filas (total {})",
+                pagina, resumenes.size(), total);
+        return new ListadoAdminProfesionales(resumenes, pagina, total,
+                (total + tamano - 1) / tamano);
     }
 
     /**

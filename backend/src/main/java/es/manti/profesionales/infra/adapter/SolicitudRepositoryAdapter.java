@@ -32,8 +32,14 @@ public class SolicitudRepositoryAdapter implements SolicitudRepository {
     }
 
     @Override
-    public List<Solicitud> ultimas(int limite) {
-        return jpaRepository.ultimas(PageRequest.of(0, limite));
+    public List<Solicitud> pagina(int pagina, int tamano) {
+        // OFFSET sólo aquí (listado admin): la Pageable aporta LIMIT + OFFSET.
+        return jpaRepository.pagina(PageRequest.of(pagina, tamano));
+    }
+
+    @Override
+    public long contar() {
+        return jpaRepository.count();
     }
 
     @Override

@@ -20,6 +20,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -29,9 +31,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Backoffice de profesionales y solicitudes: 401 sin token, 403 sin rol ADMIN,
- * listado por estado, PATCH de estado (200/400/404) y el listado de las
- * últimas solicitudes. Los tokens salen del login real (nada de @WithMockUser):
- * se comprueba la cadena de seguridad de verdad.
+ * listado paginado por estado dentro del envelope `CursorPage` (issue #150),
+ * PATCH de estado (200/400/404) y el listado paginado de solicitudes. Los
+ * tokens salen del login real (nada de @WithMockUser): se comprueba la cadena
+ * de seguridad de verdad.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -132,10 +135,10 @@ class AdminProfesionalApiTest {
                         .param("estado", "PENDIENTE")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.content").isArray())
                 .andReturn().getResponse().getContentAsString();
 
-        List<Map<String, Object>> filas = JsonPath.read(cuerpo, "$");
+        List<Map<String, Object>> filas = JsonPath.read(cuerpo, "$.content");
         assertThat(filas).extracting(fila -> fila.get("email"))
                 .contains(pendiente)
                 .doesNotContain(activo);
@@ -145,6 +148,81 @@ class AdminProfesionalApiTest {
                 .findFirst()
                 .orElseThrow();
         assertThat(gremiosDe(fila)).containsExactly("albañil");
+    }
+
+    @Test
+    void listar_comoAdmin_devuelveEnvelopeConTotalesSiempre() throws Exception {
+        FixturesProfesionales.profesional(
+                jdbc, "it-pro-env-1-" + UUID.randomUUID() + "@example.com", "PENDIENTE", "fontanero");
+        FixturesProfesionales.profesional(
+                jdbc, "it-pro-env-2-" + UUID.randomUUID() + "@example.com", "PENDIENTE", "albañil");
+
+        mockMvc.perform(get("/api/v1/admin/profesionales")
+                        .param("estado", "PENDIENTE")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                // OFFSET: sin cursor que seguir (issue #150).
+                .andExpect(jsonPath("$.nextCursor").value(nullValue()));
+    }
+
+    @Test
+    void listar_conPaginaYTamano_devuelveLaPaginaPedida() throws Exception {
+        for (int i = 1; i <= 3; i++) {
+            FixturesProfesionales.profesional(jdbc,
+                    "it-pro-pag-" + i + "-" + UUID.randomUUID() + "@example.com",
+                    "PENDIENTE", "fontanero");
+        }
+
+        mockMvc.perform(get("/api/v1/admin/profesionales")
+                        .param("estado", "PENDIENTE")
+                        .param("page", "0")
+                        .param("size", "2")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2));
+
+        mockMvc.perform(get("/api/v1/admin/profesionales")
+                        .param("estado", "PENDIENTE")
+                        .param("page", "1")
+                        .param("size", "2")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2));
+
+        // Página más allá del final: vacía, pero los totales siguen siendo reales.
+        mockMvc.perform(get("/api/v1/admin/profesionales")
+                        .param("estado", "PENDIENTE")
+                        .param("page", "9")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty())
+                .andExpect(jsonPath("$.totalElements").value(3));
+    }
+
+    @Test
+    void listar_conTamanoFueraDeRango_seAcotaEnElServicio() throws Exception {
+        FixturesProfesionales.profesional(
+                jdbc, "it-pro-clamp-" + UUID.randomUUID() + "@example.com", "PENDIENTE", "fontanero");
+
+        // size=0 se acota a 1 y page=-5 a 0 (Math.clamp, igual que inmuebles).
+        mockMvc.perform(get("/api/v1/admin/profesionales")
+                        .param("page", "-5")
+                        .param("size", "0")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.totalElements").value(1));
     }
 
     @Test
@@ -212,17 +290,21 @@ class AdminProfesionalApiTest {
     // ------------------------------------------------------------------
 
     @Test
-    void listarSolicitudes_comoAdmin_devuelve200ConLasRecientes() throws Exception {
+    void listarSolicitudes_comoAdmin_devuelve200ConEnvelopeYLasRecientes() throws Exception {
         long solicitud = FixturesProfesionales.solicitud(
                 jdbc, "it-sol-admin-" + UUID.randomUUID() + "@example.com", "fontanero");
 
         String cuerpo = mockMvc.perform(get("/api/v1/admin/solicitudes")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.content").isArray())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.nextCursor").value(nullValue()))
                 .andReturn().getResponse().getContentAsString();
 
-        List<Map<String, Object>> filas = JsonPath.read(cuerpo, "$");
+        List<Map<String, Object>> filas = JsonPath.read(cuerpo, "$.content");
         Map<String, Object> fila = filas.stream()
                 .filter(fila2 -> ((Number) fila2.get("id")).longValue() == solicitud)
                 .findFirst()
@@ -230,6 +312,34 @@ class AdminProfesionalApiTest {
         assertThat(fila.get("estado")).isEqualTo("NUEVA");
         assertThat(gremiosDe(fila)).containsExactly("fontanero");
         assertThat(fila.get("municipio")).isEqualTo("It-Municipio");
+    }
+
+    @Test
+    void listarSolicitudes_conPaginaYTamano_devuelveLaPaginaPedida() throws Exception {
+        for (int i = 1; i <= 3; i++) {
+            FixturesProfesionales.solicitud(
+                    jdbc, "it-sol-pag-" + i + "-" + UUID.randomUUID() + "@example.com", "fontanero");
+        }
+
+        mockMvc.perform(get("/api/v1/admin/solicitudes")
+                        .param("page", "0")
+                        .param("size", "2")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2));
+
+        mockMvc.perform(get("/api/v1/admin/solicitudes")
+                        .param("page", "1")
+                        .param("size", "2")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.nextCursor").value(nullValue()));
     }
 
     // ------------------------------------------------------------------

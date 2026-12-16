@@ -28,8 +28,15 @@ public interface ProfesionalRepository {
      */
     List<Profesional> activosCompartiendoGremios(Collection<Long> gremioIds);
 
-    /** Listado del backoffice, más recientes primero; {@code estado} null = todos. */
-    List<Profesional> porEstado(EstadoProfesional estado);
+    /**
+     * Página del listado del backoffice (OFFSET), más recientes primero;
+     * {@code estado} null = todos. El servicio acota {@code pagina >= 0} y
+     * {@code tamano} en 1..100 (issue #150).
+     */
+    List<Profesional> porEstado(EstadoProfesional estado, int pagina, int tamano);
+
+    /** Total de filas que cumplen el filtro (para el envelope del backoffice). */
+    long contar(EstadoProfesional estado);
 
     /**
      * Slugs de los gremios de cada profesional, en UNA sola query (anti-N+1):

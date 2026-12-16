@@ -15,8 +15,14 @@ public interface SolicitudRepository {
     /** La solicitud con ese id, si existe (replay de una clave de idempotencia). */
     Optional<Solicitud> porId(Long id);
 
-    /** Las {@code limite} solicitudes más recientes, más nuevas primero. */
-    List<Solicitud> ultimas(int limite);
+    /**
+     * Página del listado del backoffice (OFFSET), más recientes primero. El
+     * servicio acota {@code pagina >= 0} y {@code tamano} en 1..100 (issue #150).
+     */
+    List<Solicitud> pagina(int pagina, int tamano);
+
+    /** Total de solicitudes (para el envelope del backoffice). */
+    long contar();
 
     /**
      * Slugs de los gremios pedidos por cada solicitud, en UNA sola query
