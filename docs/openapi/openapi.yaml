@@ -1579,10 +1579,12 @@ paths:
       summary: Lista inmuebles con filtros y paginación por cursor
       description: "Envelope `{content, page, totalElements, totalPages, nextCursor}`.\
         \ Orden por defecto `created_at DESC, id DESC`; con `sort` el formato es `campo,direccion`\
-        \ (`precio,asc`, `precio,desc`, `createdAt,asc`, `createdAt,desc`). La paginació\
-        n es keyset: pase `nextCursor` como `cursor` para la página siguiente; `page`\
-        \ es el índice (0-based) de la página devuelta. `totalElements`/`totalPages`\
-        \ sólo viajan en la primera página. `limit` se acota a 1..50 (20 por defecto)."
+        \ (`precio,asc`, `precio,desc`, `createdAt,asc`, `createdAt,desc`). Se toleran\
+        \ todavía los alias obsoletos `precio_asc`/`precio_desc` de la v1.3.0 (retirada\
+        \ prevista en v1.4.0). La paginación es keyset: pase `nextCursor` como `cursor`\
+        \ para la página siguiente; `page` es el índice (0-based) de la página devuelta.\
+        \ `totalElements`/`totalPages` sólo viajan en la primera página. `limit` se\
+        \ acota a 1..50 (20 por defecto)."
       operationId: listar_1
       parameters:
       - name: estado
@@ -1653,7 +1655,9 @@ paths:
       - name: sort
         in: query
         description: "Orden en formato `campo,direccion`: precio,asc | precio,desc\
-          \ | createdAt,asc | createdAt,desc (por defecto, created_at desc)"
+          \ | createdAt,asc | createdAt,desc (por defecto, created_at desc). OBSOLETO\
+          \ desde la v1.3.0: `precio_asc` y `precio_desc` se siguen admitiendo como\
+          \ alias y se retirarán en v1.4.0"
         required: false
         schema:
           type: string
@@ -1839,19 +1843,39 @@ paths:
     get:
       tags:
       - Solicitudes (admin)
-      summary: Lista las últimas solicitudes
-      description: "Devuelve las 50 solicitudes más recientes (array plano, sin paginació\
-        n — MVP) con sus gremios pedidos en `slug`."
+      summary: Lista las solicitudes del backoffice
+      description: "Envelope `CursorPage` (`content, page, totalElements, totalPages,\
+        \ nextCursor`) paginado por OFFSET (`page` 0-based, `size` acotado a 1..100),\
+        \ más recientes primero, con sus gremios pedidos en `slug`. `totalElements`/`totalPages`\
+        \ viajan SIEMPRE (el COUNT del backoffice es barato) y `nextCursor` es siempre\
+        \ null."
       operationId: listarSolicitudes
+      parameters:
+      - name: page
+        in: query
+        description: "Índice de página, empezando en 0 (se acota a >= 0)"
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+        example: 0
+      - name: size
+        in: query
+        description: "Tamaño de página, 1..100 (20 por defecto)"
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+        example: 20
       responses:
         "200":
-          description: "Solicitudes más recientes (array, máx. 50)"
+          description: Página de solicitudes (envelope CursorPage)
           content:
             '*/*':
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/SolicitudAdminResponse"
+                $ref: "#/components/schemas/CursorPageSolicitudAdminResponse"
         "401":
           description: Sin token
           content:
@@ -1870,10 +1894,12 @@ paths:
     get:
       tags:
       - Profesionales (admin)
-      summary: Lista profesionales por estado
-      description: "Lista simple SIN paginación (MVP): devuelve todos los profesionales\
-        \ del estado indicado, más recientes primero, con sus gremios en `slug`. Si\
-        \ se omite `estado`, devuelve todos."
+      summary: Lista profesionales del backoffice por estado
+      description: "Envelope `CursorPage` (`content, page, totalElements, totalPages,\
+        \ nextCursor`) paginado por OFFSET (`page` 0-based, `size` acotado a 1..100).\
+        \ Más recientes primero, con sus gremios en `slug`. Si se omite `estado`,\
+        \ incluye todos. `totalElements`/`totalPages` viajan SIEMPRE (el COUNT del\
+        \ backoffice es barato) y `nextCursor` es siempre null."
       operationId: listarProfesionales
       parameters:
       - name: estado
@@ -1887,15 +1913,31 @@ paths:
           - PENDIENTE
           - ACTIVO
           - RECHAZADO
+      - name: page
+        in: query
+        description: "Índice de página, empezando en 0 (se acota a >= 0)"
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+        example: 0
+      - name: size
+        in: query
+        description: "Tamaño de página, 1..100 (20 por defecto)"
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+        example: 20
       responses:
         "200":
-          description: Lista de profesionales (array)
+          description: Página de profesionales (envelope CursorPage)
           content:
             '*/*':
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/ProfesionalAdminResponse"
+                $ref: "#/components/schemas/CursorPageProfesionalAdminResponse"
         "400":
           description: "`estado` no admitido (PENDIENTE, ACTIVO o RECHAZADO): ProblemDetail\
             \ con errors[]"
@@ -2922,6 +2964,35 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ChatVisto"
+    CursorPageSolicitudAdminResponse:
+      type: object
+      description: Página de un listado paginado
+      properties:
+        content:
+          type: array
+          description: Filas de la página
+          items:
+            $ref: "#/components/schemas/SolicitudAdminResponse"
+        page:
+          type: integer
+          format: int32
+          description: "Índice de la página actual, empezando en 0"
+          example: 0
+        totalElements:
+          type: integer
+          format: int64
+          description: Total de filas que cumplen el filtro (sólo la primera página
+            de los listados por cursor)
+          example: 35
+        totalPages:
+          type: integer
+          format: int64
+          description: Total de páginas (sólo cuando se conoce totalElements)
+          example: 2
+        nextCursor:
+          type: string
+          description: Cursor opaco para la página siguiente; null si no hay más páginas
+          example: Q1JFQURPX0RFU0N8MjAyNi0wOS0wMVQxMDowMDowMFp8M3wx
     SolicitudAdminResponse:
       type: object
       properties:
@@ -2947,6 +3018,35 @@ components:
         creadoEn:
           type: string
           format: date-time
+    CursorPageProfesionalAdminResponse:
+      type: object
+      description: Página de un listado paginado
+      properties:
+        content:
+          type: array
+          description: Filas de la página
+          items:
+            $ref: "#/components/schemas/ProfesionalAdminResponse"
+        page:
+          type: integer
+          format: int32
+          description: "Índice de la página actual, empezando en 0"
+          example: 0
+        totalElements:
+          type: integer
+          format: int64
+          description: Total de filas que cumplen el filtro (sólo la primera página
+            de los listados por cursor)
+          example: 35
+        totalPages:
+          type: integer
+          format: int64
+          description: Total de páginas (sólo cuando se conoce totalElements)
+          example: 2
+        nextCursor:
+          type: string
+          description: Cursor opaco para la página siguiente; null si no hay más páginas
+          example: Q1JFQURPX0RFU0N8MjAyNi0wOS0wMVQxMDowMDowMFp8M3wx
     ProfesionalAdminResponse:
       type: object
       properties:
