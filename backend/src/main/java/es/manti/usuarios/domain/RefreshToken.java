@@ -16,6 +16,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.Instant;
+import java.util.UUID;
 
 /**
  * Refresh token opaco guardado en BD. Sólo se persiste su hash SHA-256;
@@ -56,6 +57,18 @@ public class RefreshToken {
      */
     @Column(name = "rotated_at")
     private Instant rotatedAt;
+
+    /**
+     * Familia de rotación (issue #145): agrupa los tokens de la MISMA línea
+     * de rotación de una sesión. Nace en el login/registro (familia nueva) y
+     * se HEREDA en cada rotación; la ventana de gracia sólo perdona el reuso
+     * si el sucesor vivo es de la MISMA familia, de modo que un relogin o un
+     * alta de dispositivo posteriores (familia distinta) ya no cuentan como
+     * sucesor. Columna NOT NULL con default {@code gen_random_uuid()} en BD
+     * (V16); el valor nunca sale de la API.
+     */
+    @Column(name = "family_id", nullable = false)
+    private UUID familyId;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
