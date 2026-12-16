@@ -85,23 +85,34 @@ public class NotificacionOutbox {
     @Column(name = "enviado_en")
     private Instant enviadoEn;
 
+    /**
+     * IP del solicitante (techo por ORIGEN, issue #143): clave de conteo del
+     * presupuesto por IP del despachador. NULL en las filas de alertas (no
+     * tienen IP) y en las anteriores a V16 — a esas sólo les aplica el tope
+     * global. Dato PII: sólo se usa internamente y jamás se loguea.
+     */
+    @Column(name = "origen_ip", length = 45)
+    private String origenIp;
+
     /** Email personalizado para UN profesional ACTIVO de la solicitud. */
     public static NotificacionOutbox email(Solicitud solicitud, Profesional profesional,
-                                           String asunto, String cuerpo) {
+                                           String asunto, String cuerpo, String origenIp) {
         NotificacionOutbox fila = base(solicitud, CanalNotificacion.EMAIL, asunto, cuerpo);
         fila.destinatarioTipo = DestinatarioNotificacion.PROFESIONAL;
         fila.destinatarioId = profesional.getId();
         fila.destino = profesional.getEmail();
+        fila.origenIp = origenIp;
         return fila;
     }
 
     /** Aviso al GRUPO de Telegram (una fila por gremio pedido). */
     public static NotificacionOutbox telegram(Solicitud solicitud, String chatId,
-                                              String asunto, String cuerpo) {
+                                              String asunto, String cuerpo, String origenIp) {
         NotificacionOutbox fila = base(solicitud, CanalNotificacion.TELEGRAM, asunto, cuerpo);
         fila.destinatarioTipo = DestinatarioNotificacion.GRUPO;
         fila.destinatarioId = null;
         fila.destino = chatId;
+        fila.origenIp = origenIp;
         return fila;
     }
 

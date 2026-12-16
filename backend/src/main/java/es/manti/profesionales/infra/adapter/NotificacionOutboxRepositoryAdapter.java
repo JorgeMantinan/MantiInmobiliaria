@@ -9,7 +9,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Adaptador JPA del puerto {@link NotificacionOutboxRepository}.
@@ -36,9 +38,15 @@ public class NotificacionOutboxRepositoryAdapter implements NotificacionOutboxRe
     }
 
     @Override
-    public List<NotificacionOutbox> pendientes(CanalNotificacion canal, int lote) {
-        return jpaRepository.pendientes(canal, EstadoNotificacion.PENDIENTE,
+    public List<NotificacionOutbox> pendientes(CanalNotificacion canal, int lote, Instant desde,
+                                               int topePorOrigen) {
+        return jpaRepository.pendientes(canal, EstadoNotificacion.PENDIENTE, desde, topePorOrigen,
                 PageRequest.of(0, lote));
+    }
+
+    @Override
+    public Map<String, Long> enviadasPorOrigen(Instant desde, Collection<String> origenes) {
+        return jpaRepository.enviadasPorOrigen(desde, origenes);
     }
 
     @Override

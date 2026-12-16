@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -81,10 +82,23 @@ public class SolicitudController {
             @Size(min = 16, max = 64, message = "debe tener entre 16 y 64 caracteres")
             @Pattern(regexp = "\\S{16,64}",
                     message = "debe tener entre 16 y 64 caracteres sin espacios en blanco")
-            String claveIdempotencia) {
-        AltaSolicitud alta = service.crear(mapper.toCommand(request), claveIdempotencia);
+            String claveIdempotencia,
+            HttpServletRequest peticion) {
+        AltaSolicitud alta = service.crear(mapper.toCommand(request), claveIdempotencia,
+                ipOrigen(peticion));
         return ResponseEntity
                 .status(HttpStatus.valueOf(alta.codigo()))
                 .body(mapper.toResponse(alta.solicitud()));
+    }
+
+    /**
+     * IP del solicitante con la MISMA fuente que el rate limit
+     * ({@code remoteAddr}; la estrategia de forward-headers la convierte en
+     * la real detrás del proxy). Alimenta el techo por origen de las
+     * notificaciones (issue #143); se guarda en el outbox y NO se loguea.
+     */
+    private static String ipOrigen(HttpServletRequest peticion) {
+        String ip = peticion.getRemoteAddr();
+        return ip == null || ip.isBlank() ? null : ip;
     }
 }

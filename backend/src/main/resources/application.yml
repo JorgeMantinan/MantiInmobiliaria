@@ -313,6 +313,11 @@ manti:
     # envíos REALES de la última hora (enviado_en), así que sobrevive a
     # reinicios. Validado al arrancar: >= 1.
     tope-por-hora: ${NOTIF_ENVIOS_POR_HORA:500}
+    # issue #143 — techo de envíos por HORA e IP ORIGEN: reparte el cupo
+    # global para que unas pocas IPs con solicitudes legítimas no lo
+    # consuman todo y retrasingan a los demás (las filas sin IP —alertas—
+    # sólo se limitan por tope-por-hora). Validado al arrancar: >= 1.
+    tope-por-origen: ${NOTIF_ENVIOS_POR_ORIGEN:100}
     telegram:
       bot-token: ${TELEGRAM_BOT_TOKEN:}
       chat-id: ${TELEGRAM_CHAT_ID:}

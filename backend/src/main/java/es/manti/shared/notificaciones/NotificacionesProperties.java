@@ -18,6 +18,12 @@ import java.util.Locale;
  * hora), así que el tope sobrevive a reinicios y vale para todas las
  * instancias.</p>
  *
+ * <p>{@code topePorOrigen} (issue #143) es el techo de envíos por hora de
+ * UNA IP origen: sin él, ~3 IPs con solicitudes legítimas pueden llenar el
+ * cupo global y retrasar las notificaciones de los demás. Las filas SIN IP
+ * (alertas de búsqueda y filas previas a V16) no se limitan por origen: sólo
+ * por el tope global.</p>
+ *
  * <p>Esta clase vive en {@code shared} (issue #57): es configuración de la
  * infraestructura de envío (Brevo/Telegram) compartida por todos los módulos,
  * no lógica de dominio de ninguno de ellos.</p>
@@ -27,18 +33,23 @@ import java.util.Locale;
  */
 @ConfigurationProperties(prefix = "manti.notificaciones")
 public record NotificacionesProperties(boolean enabled, Telegram telegram, Brevo brevo,
-                                       int topePorHora) {
+                                       int topePorHora, int topePorOrigen) {
 
     /** Tope global de envíos por hora (issue #44): un 0 apagaría el canal para siempre. */
     private static final int TOPE_MINIMO = 1;
 
-    /** Falla al arrancar si el tope no es positivo (fail-fast, como AuthProperties). */
+    /** Falla al arrancar si un tope no es positivo (fail-fast, como AuthProperties). */
     @PostConstruct
     void validarConfiguracion() {
         if (topePorHora < TOPE_MINIMO) {
             throw new IllegalStateException(
                     "manti.notificaciones.tope-por-hora debe ser >= 1 (recibido: " + topePorHora
                             + "): un 0 cortaría el envío para siempre en vez de limitarlo");
+        }
+        if (topePorOrigen < TOPE_MINIMO) {
+            throw new IllegalStateException(
+                    "manti.notificaciones.tope-por-origen debe ser >= 1 (recibido: " + topePorOrigen
+                            + "): un 0 cortaría para siempre todo lo que tenga IP de origen");
         }
     }
 

@@ -14,7 +14,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -49,9 +51,12 @@ public class NotificacionOutboxService {
      *       para no mandar mensajes sin destino). Una fila por gremio mandaría
      *       N mensajes idénticos al grupo.</li>
      * </ul>
+     *
+     * @param origenIp IP del solicitante para el techo por origen del
+     *                 despachador (issue #143); puede ser {@code null}
      */
     @Transactional
-    public void encolarParaSolicitud(Solicitud solicitud) {
+    public void encolarParaSolicitud(Solicitud solicitud, String origenIp) {
         Set<Gremio> pedidos = solicitud.getGremios();
         if (pedidos.isEmpty()) {
             return;
@@ -61,7 +66,7 @@ public class NotificacionOutboxService {
         List<Long> gremioIds = pedidos.stream().map(Gremio::getId).toList();
         List<NotificacionOutbox> emails = profesionales.activosCompartiendoGremios(gremioIds).stream()
                 .map(profesional -> NotificacionOutbox.email(
-                        solicitud, profesional, asunto, cuerpoEmail(solicitud)))
+                        solicitud, profesional, asunto, cuerpoEmail(solicitud), origenIp))
                 .toList();
         if (!emails.isEmpty()) {
             repository.guardarTodas(emails);
@@ -70,7 +75,8 @@ public class NotificacionOutboxService {
         if (propiedades.telegram().tieneChat()) {
             // UNA fila por solicitud: el cuerpo ya lista todos los gremios pedidos.
             repository.guardar(NotificacionOutbox.telegram(
-                    solicitud, propiedades.telegram().chatId(), asunto, cuerpoTelegram(solicitud)));
+                    solicitud, propiedades.telegram().chatId(), asunto, cuerpoTelegram(solicitud),
+                    origenIp));
             log.debug("Solicitud {}: fila de Telegram encolada", solicitud.getId());
         } else {
             log.debug("TELEGRAM_CHAT_ID vacío: la solicitud {} no encola avisos de Telegram",
@@ -94,8 +100,19 @@ public class NotificacionOutboxService {
      * un estado de reclamación de la fila.</p>
      */
     @Transactional
-    public List<NotificacionOutbox> pendientes(CanalNotificacion canal, int lote) {
-        return repository.pendientes(canal, lote);
+    public List<NotificacionOutbox> pendientes(CanalNotificacion canal, int lote, Instant desde,
+                                               int topePorOrigen) {
+        return repository.pendientes(canal, lote, desde, topePorOrigen);
+    }
+
+    /**
+     * Envíos de la ventana agrupados por IP de origen (techo por origen,
+     * issue #143): lectura de apoyo al despachador. El guard de colección
+     * vacía vive en el despachador (una {@code IN ()} vacía no tiene
+     * sentido).
+     */
+    public Map<String, Long> enviadasPorOrigen(Instant desde, Collection<String> origenes) {
+        return repository.enviadasPorOrigen(desde, origenes);
     }
 
     /** Transacción propia: el envío ya se hizo fuera de ella. */

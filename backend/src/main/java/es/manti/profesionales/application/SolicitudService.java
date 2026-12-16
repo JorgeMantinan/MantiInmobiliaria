@@ -65,6 +65,9 @@ public class SolicitudService {
      * @param comando          datos de la solicitud
      * @param claveIdempotencia cabecera {@code Idempotency-Key} opcional
      *                          ({@code null} o en blanco = sin idempotencia)
+     * @param ipOrigen         IP del solicitante: se guarda en el outbox como
+     *                         clave del techo por origen de notificaciones
+     *                         (issue #143); {@code null} si no se conoce
      * @return la solicitud creada (o la original, en replay) y el código HTTP
      * @throws es.manti.profesionales.domain.GremioInexistenteException 400 si
      *         algún gremio pedido no existe
@@ -73,24 +76,28 @@ public class SolicitudService {
      * @throws DataIntegrityViolationException 409 si el conflicto no es el de
      *         la clave (no era una carrera de idempotencia)
      */
-    public AltaSolicitud crear(NuevaSolicitudCommand comando, String claveIdempotencia) {
+    public AltaSolicitud crear(NuevaSolicitudCommand comando, String claveIdempotencia,
+                               String ipOrigen) {
         if (claveIdempotencia == null || claveIdempotencia.isBlank()) {
-            return new AltaSolicitud(transaccion.execute(estado -> alta(comando)), CODIGO_ALTA);
+            return new AltaSolicitud(transaccion.execute(estado -> alta(comando, ipOrigen)),
+                    CODIGO_ALTA);
         }
         try {
-            return transaccion.execute(estado -> crearConClave(comando, claveIdempotencia));
+            return transaccion.execute(
+                    estado -> crearConClave(comando, claveIdempotencia, ipOrigen));
         } catch (DataIntegrityViolationException choque) {
             return transaccion.execute(estado -> resolverCarrera(choque, comando, claveIdempotencia));
         }
     }
 
     /** Primer intento con clave: replay si ya existe; si no, alta + clave en la MISMA transacción. */
-    private AltaSolicitud crearConClave(NuevaSolicitudCommand comando, String clave) {
+    private AltaSolicitud crearConClave(NuevaSolicitudCommand comando, String clave,
+                                        String ipOrigen) {
         Optional<SolicitudIdempotencia> registro = idempotencia.porClave(clave);
         if (registro.isPresent()) {
             return reenviar(comando, clave, registro.get());
         }
-        Solicitud solicitud = alta(comando);
+        Solicitud solicitud = alta(comando, ipOrigen);
         // Misma transacción: la clave sólo queda gastada si la solicitud se guarda.
         idempotencia.guardar(
                 new SolicitudIdempotencia(clave, solicitud.getId(), CODIGO_ALTA));
@@ -117,13 +124,13 @@ public class SolicitudService {
     }
 
     /** Crea la solicitud y encola su outbox en la MISMA transacción. */
-    private Solicitud alta(NuevaSolicitudCommand comando) {
+    private Solicitud alta(NuevaSolicitudCommand comando, String ipOrigen) {
         List<Gremio> pedidos = gremios.resolver(comando.gremios());
         Solicitud solicitud = solicitudes.guardar(Solicitud.nueva(
                 comando.nombreContacto(), comando.emailContacto(), comando.telefono(),
                 comando.municipio(), comando.descripcion(), pedidos));
         // Misma transacción: sin commit no hay filas de notificación.
-        outbox.encolarParaSolicitud(solicitud);
+        outbox.encolarParaSolicitud(solicitud, ipOrigen);
         // El municipio es PII del solicitante (issue #45): se loguea sólo con
         // prefijo, para poder diagnosticar sin dejar el dato completo.
         log.info("Solicitud {} creada en {} ({} gremio(s))",

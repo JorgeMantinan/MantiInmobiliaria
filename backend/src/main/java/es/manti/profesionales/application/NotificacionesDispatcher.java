@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Despachador del outbox: cada 15 s coge hasta 20 filas PENDIENTE POR CANAL y
@@ -49,6 +50,14 @@ import java.util.List;
  * misma pasada (y al revés). Toda espera impuesta se limita además a
  * {@link #ESPERA_MAXIMA} (60 min) para no dejar el canal mudo hasta el
  * reinicio.</p>
+ *
+ * <p><b>Conteo multi-instancia (issue #143): best-effort aceptado.</b> El
+ * tope global se lee en BD ANTES del lote y cada instancia envía después
+ * fuera de esa transacción, así que pasadas simultáneas de N instancias
+ * pueden exceder el tope en ≤ {@link #LOTE} filas POR INSTANCIA. No se
+ * bloquea nada por esta contabilidad: el {@code SKIP LOCKED} ya impide
+ * duplicar filas y la ventana de 1 h absorbe el exceso. Detalle en
+ * {@code NotificacionOutboxRepository.enviadasDesde}.</p>
  *
  * <p>Al ser un envío <i>at-least-once</i>, si el proceso muere tras el envío y
  * antes del marcado, la fila se reenvía; los proveedores son idempotentes a
@@ -103,8 +112,9 @@ public class NotificacionesDispatcher {
             return;
         }
         Instant ahora = Instant.now();
+        Instant desde = ahora.minus(VENTANA_TOPE);
         int tope = propiedades.topePorHora();
-        long enviadas = outbox.enviadasDesde(ahora.minus(VENTANA_TOPE));
+        long enviadas = outbox.enviadasDesde(desde);
         if (enviadas >= tope) {
             alertarTope(enviadas, tope);
             return;
@@ -118,7 +128,7 @@ public class NotificacionesDispatcher {
                         canal, esperaDe(canal));
                 continue;
             }
-            enviadas = despacharCanal(canal, enviadas, tope);
+            enviadas = despacharCanal(canal, desde, enviadas, tope);
             if (enviadas >= tope) {
                 alertarTope(enviadas, tope);
                 return;
@@ -129,16 +139,20 @@ public class NotificacionesDispatcher {
     /**
      * Despacha el lote de UN canal: hasta {@link #LOTE} filas PENDIENTE. El
      * tope global se comprueba en cada fila; la espera de cuota corta SÓLO
-     * este canal (issue #143).
+     * este canal y el techo por origen SÓLO las filas de la IP que ya agotó
+     * su cupo (issue #143) —el resto del lote sigue adelante—.
      *
      * @return envíos acumulados de la pasada (los de los canales ya
-     *         despachados más los de este
+     *         despachados más los de este)
      */
-    private long despacharCanal(CanalNotificacion canal, long enviadas, int tope) {
-        List<NotificacionOutbox> lote = outbox.pendientes(canal, LOTE);
+    private long despacharCanal(CanalNotificacion canal, Instant desde, long enviadas, int tope) {
+        int topePorOrigen = propiedades.topePorOrigen();
+        List<NotificacionOutbox> lote = outbox.pendientes(canal, LOTE, desde, topePorOrigen);
         if (lote.isEmpty()) {
             return enviadas;
         }
+        // Base de envíos por IP en la ventana: UNA query para todo el lote.
+        Map<String, Long> enviadasPorOrigen = basePorOrigen(desde, lote);
         log.debug("Despachando {} notificación(es) pendiente(s) por {}", lote.size(), canal);
         for (NotificacionOutbox fila : lote) {
             if (enviadas >= tope) {
@@ -146,8 +160,20 @@ public class NotificacionesDispatcher {
                 // queda intacto (PENDIENTE, sin consumir intentos).
                 return enviadas;
             }
+            if (!cupoDeOrigenLibre(fila, enviadasPorOrigen, topePorOrigen)) {
+                // La IP de la fila ya gastó SU cupo (issue #143): se salta sin
+                // consumir intentos; la fila sigue PENDIENTE y volverá a
+                // salir en las próximas pasadas (la query ya la excluye en
+                // cuanto la ventana la sature del todo).
+                log.debug("Fila {} retenida: tope por origen alcanzado en la ventana",
+                        fila.getId());
+                continue;
+            }
             if (enviar(fila)) {
                 enviadas++;
+                if (fila.getOrigenIp() != null) {
+                    enviadasPorOrigen.merge(fila.getOrigenIp(), 1L, Long::sum);
+                }
             }
             if (Instant.now().isBefore(esperaDe(canal))) {
                 // Cuota del proveedor (429/402): corta ESTE canal; el resto
@@ -156,6 +182,27 @@ public class NotificacionesDispatcher {
             }
         }
         return enviadas;
+    }
+
+    /** Envíos de la ventana por IP para las IPs del lote (sin IPs, sin query). */
+    private Map<String, Long> basePorOrigen(Instant desde, List<NotificacionOutbox> lote) {
+        List<String> origenes = lote.stream()
+                .map(NotificacionOutbox::getOrigenIp)
+                .filter(origen -> origen != null)
+                .distinct()
+                .toList();
+        return origenes.isEmpty() ? Map.of() : outbox.enviadasPorOrigen(desde, origenes);
+    }
+
+    /**
+     * ¿Le queda cupo a la IP de la fila en la ventana? Las filas SIN origen
+     * (alertas issue #96 y previas a V16) sólo se limitan por el tope global.
+     */
+    private static boolean cupoDeOrigenLibre(NotificacionOutbox fila,
+                                             Map<String, Long> enviadasPorOrigen,
+                                             int topePorOrigen) {
+        String origen = fila.getOrigenIp();
+        return origen == null || enviadasPorOrigen.getOrDefault(origen, 0L) < topePorOrigen;
     }
 
     /**
