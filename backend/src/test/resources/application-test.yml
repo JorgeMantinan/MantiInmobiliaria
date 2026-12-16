@@ -104,6 +104,10 @@ manti:
     # cortar envíos de otros tests; las clases dedicadas lo bajan con
     # @SpringBootTest(properties=...).
     tope-por-hora: 100000
+    # Tope por IP origen (issue #143) MUY alto en la suite, por el mismo
+    # motivo: los tests MockMvc comparten 127.0.0.1. La clase dedicada lo
+    # baja con @SpringBootTest(properties=...).
+    tope-por-origen: 100000
     telegram:
       bot-token: ${TELEGRAM_BOT_TOKEN:}
       chat-id: ${TELEGRAM_CHAT_ID:}

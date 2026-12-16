@@ -76,7 +76,7 @@ class SolicitudIdempotenciaCarreraTest {
             return primeraLectura.getAndSet(false) ? Optional.empty() : leida;
         }).when(idempotencia).porClave(clave);
 
-        AltaSolicitud alta = service.crear(comando(email), clave);
+        AltaSolicitud alta = service.crear(comando(email), clave, null);
 
         // Replay exacto: la ORIGINAL, con el código original (201)…
         assertThat(alta.solicitud().getId()).isEqualTo(ganadora);
