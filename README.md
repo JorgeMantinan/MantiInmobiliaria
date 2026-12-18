@@ -1,5 +1,7 @@
 # MantiInmobiliaria
 
+> 🇬🇧 [English](README.en.md) · 🇪🇸 Español
+
 [![CI](https://github.com/JorgeMantinan/MantiInmobiliaria/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/JorgeMantinan/MantiInmobiliaria/actions/workflows/ci.yml)
 
 Webapp inmobiliaria: portal público de viviendas con mapa geolocalizado, modo swipe tipo Tinder, login con Google y enlace con profesionales (fontaneros, albañiles, etc.) mediante solicitudes de trabajo notificadas por email/Telegram. Monorepo con backend Spring Boot (Java 25) y frontend Next.js.
@@ -18,10 +20,11 @@ Webapp inmobiliaria: portal público de viviendas con mapa geolocalizado, modo s
 
 | Capa | Tecnología |
 |---|---|
-| Backend | Java 25 LTS · Spring Boot 4.1 (MVC) · Maven wrapper · Spring Security 7 (OAuth2 Google + JWT) · MapStruct · Lombok |
+| Backend | Java 25 LTS · Spring Boot 4.2.0 (MVC) · Maven wrapper · Spring Security 7 (OAuth2 Google + JWT) · MapStruct · Lombok |
 | Base de datos | PostgreSQL 18 · Flyway · Spring Data JPA |
 | Frontend | Next.js (App Router) · TypeScript · Tailwind CSS · React Leaflet · framer-motion |
-| Docs | springdoc-openapi 3.1.1 → `openapi.yaml` → PDF |
+| Docs | springdoc-openapi 3.2.1 → `openapi.yaml` → PDF |
+| Observabilidad | Actuator + Micrometer + Prometheus (`/actuator/health`, `/actuator/prometheus`) |
 | Tests | JUnit · Vitest · Playwright |
 | CI/CD | GitHub Actions · Vercel (frontend + backend en contenedor) · Neon (PostgreSQL en producción) |
 | Arquitectura | Monolito modular (`es.manti.<modulo>.{api,application,domain,infra}`), módulos aislados verificados con ArchUnit |
@@ -56,6 +59,15 @@ $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\<jdk-25.x>'   # ver carpeta 
 ```
 
 ## Puesta en marcha
+
+Atajo en Windows (levanta DB + backend en :8080 + frontend en producción en :3000, ya desprendidos y solo lo que no esté corriendo):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\arrancar-local.ps1   # arrancar todo
+powershell -ExecutionPolicy Bypass -File scripts\parar-local.ps1      # parar todo
+```
+
+Manual paso a paso:
 
 ```bash
 docker compose up -d                          # PostgreSQL 18 en :5433 (manti/manti_dev/manti)
@@ -113,6 +125,12 @@ Frontend (`frontend/.env.example`):
 - Frontend y backend en Vercel (proyectos `mantiinmobiliaria` y `mantiinmobiliaria-api`); el backend va empaquetado en contenedor (`backend/Dockerfile.vercel`)
 - Base de datos de producción en Neon (PostgreSQL)
 - Las ramas `master`/`develop` y el flujo de release están descritos más abajo; `master` es producción etiquetada (`vX.Y.Z`)
+
+### CI
+
+`.github/workflows/ci.yml` (push y PR a `develop`/`master`; badge arriba): `secret-scan` (gitleaks), `backend` (tests JUnit sobre BD `manti_test`), `frontend` (lint, tests con coverage, audits y build), `openapi-lint` (spec), `e2e` (smoke Playwright) y `docker-sync`.
+
+`.github/workflows/keep-alive.yml` (`keep-alive-api`): cron cada 2 min que hace ping a `https://mantiinmobiliaria-api.vercel.app/actuator/health` para que el contenedor del backend en Vercel no entre en scale-to-zero (~5 min sin tráfico; el arranque en frío de `/actuator/health` tarda ~40 s y se nota como una web muy lenta al empezar). Como red de seguridad se recomienda además UptimeRobot (gratis) apuntando al mismo endpoint.
 
 ### Ramas (Git Flow)
 
