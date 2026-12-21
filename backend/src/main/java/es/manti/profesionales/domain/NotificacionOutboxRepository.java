@@ -91,4 +91,18 @@ public interface NotificacionOutboxRepository {
      * @return envíos en la ventana
      */
     long enviadasDesde(Instant desde);
+
+    /**
+     * Barrido de retención del outbox (la acción vive en
+     * {@code NotificacionOutboxPurgaService}, en {@code application}).
+     *
+     * <p>Sólo borra filas <b>terminadas</b>: {@code ENVIADA} hace más de
+     * {@code dias} y {@code FALLIDA} hace más de {@code dias × 2}. Las filas
+     * {@code PENDIENTE} —reintentando o esperando cuota— <b>jamás</b> se tocan:
+     * aún representan trabajo por entregar.</p>
+     *
+     * @param dias retención base en días (la de {@code FALLIDA} es el doble)
+     * @return número de filas borradas
+     */
+    int purgarTerminadas(int dias);
 }

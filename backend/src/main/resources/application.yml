@@ -273,12 +273,19 @@ manti:
   scheduling:
     enabled: true
   # ---------------------------------------------------------------------------
-  # FASE 7 — purga diaria de refresh_tokens caducados (issue #8).
-  # true salvo en el perfil de test (application-test.yml), donde el job ni se
-  # crea. Apagar desde el entorno con PURGAS_ENABLED=false.
+  # FASE 7 — purga diaria de refresh_tokens caducados (issue #8), claves de
+  # idempotencia (issue #48) y filas terminadas del outbox (retención de la
+  # origen_ip del PR #152). true salvo en el perfil de test
+  # (application-test.yml), donde los jobs ni se crean. Apagar desde el
+  # entorno con PURGAS_ENABLED=false.
   # ---------------------------------------------------------------------------
   purgas:
     enabled: ${PURGAS_ENABLED:true}
+    # Días que una fila ENVIADA del outbox se conserva antes de borrarse; las
+    # FALLIDA conservan el DOBLE (su ultimo_error es el único rastro de
+    # diagnóstico y no hay columna de actualización). Las PENDIENTE no se
+    # tocan nunca. Ver NotificacionOutboxPurgaService.
+    outbox-dias: ${PURGAS_OUTBOX_DIAS:30}
   # ---------------------------------------------------------------------------
   # issue #96 — ALERTAS DE BÚSQUEDA: evaluación programada de las alertas
   # activas (AlertaEvaluacionJob) y enlace del aviso al listado del frontend.

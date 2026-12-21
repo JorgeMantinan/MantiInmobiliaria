@@ -108,4 +108,30 @@ public interface NotificacionOutboxJpaRepository extends JpaRepository<Notificac
      */
     @Query("SELECT COUNT(f) FROM NotificacionOutbox f WHERE f.enviadoEn >= :desde")
     long enviadasDesde(@Param("desde") Instant desde);
+
+    /**
+     * Barrido de retención del outbox: sólo filas TERMINADAS y antiguas.
+     *
+     * <p><b>ENVIADA</b> se borra a los {@code dias} días y <b>FALLIDA</b> a los
+     * {@code dias × 2}: un fallo deja tras de sí el único rastro diagnóstico de
+     * la fila ({@code ultimo_error} + {@code intentos}) y no hay columna de
+     * actualización que diga cuándo se intentó por última vez, así que la
+     * ventana doble evita enterrar un fallo todavía reciente. Las
+     * <b>PENDIENTE</b> no entran en el filtro: siguen en cola (o esperando
+     * cuota, que también se guarda como PENDIENTE) y borrarlas perdería el
+     * envío.</p>
+     *
+     * <p>Nativa para usar {@code now()} del servidor (el mismo reloj que escribe
+     * {@code creado_en}) y para expresar {@code make_interval}. El índice
+     * {@code idx_outbox_pendiente} es PARCIAL sobre {@code estado='PENDIENTE'},
+     * así que no sirve a este DELETE: la tabla sólo crece mientras haya cola
+     * pendiente, que es justo lo que este barrido nunca toca.</p>
+     */
+    @Modifying
+    @Query(value = """
+            DELETE FROM notificaciones_outbox
+            WHERE (estado = 'ENVIADA' AND creado_en < now() - make_interval(days => :dias))
+               OR (estado = 'FALLIDA' AND creado_en < now() - make_interval(days => :dias * 2))
+            """, nativeQuery = true)
+    int purgarTerminadas(@Param("dias") int dias);
 }
