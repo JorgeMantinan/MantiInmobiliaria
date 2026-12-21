@@ -9,11 +9,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Validación fail-fast de ALLOWED_ORIGINS: la allowlist CORS se comprueba al
- * arrancar (vacíos, {@code *} suelto, orígenes sin esquema y patrones
- * malformados rechazados) y se loguea la allowlist efectiva. Issue #56: los
- * patrones de origen de los previews de Vercel son válidos si están acotados.
+ * arrancar (vacíos, {@code *} suelto, orígenes sin esquema, patrones
+ * malformados y patrones reclamables por terceros rechazados) y se loguea la
+ * allowlist efectiva. Issue #56: los patrones de origen de los previews de
+ * Vercel son válidos si están acotados (ancla tras el comodín).
  */
 class CorsPropertiesValidacionTest {
+
+    private static final String PATRON_PREVIEW =
+            "https://mantiinmobiliaria-*-manti.vercel.app";
 
     @Test
     void asterisco_fallaAlArrancar() {
@@ -50,6 +54,15 @@ class CorsPropertiesValidacionTest {
     }
 
     @Test
+    void origenExacto_seNormalizaAMinusculas() {
+        // Host case-insensitive: la comparación con el header Origin (también
+        // en minúsculas) debe ser estable, como con el equalsIgnoreCase que
+        // tenía setAllowedOrigins (review PR #166, BAJO).
+        CorsProperties props = new CorsProperties(List.of("https://App.Manti.es"));
+        assertThat(props.origenesNormalizados()).containsExactly("https://app.manti.es");
+    }
+
+    @Test
     void localhostSinEsquema_seNormalizaAHttp() {
         CorsProperties props = new CorsProperties(List.of(" localhost:3000 "));
         assertThat(props.origenesNormalizados()).containsExactly("http://localhost:3000");
@@ -67,14 +80,20 @@ class CorsPropertiesValidacionTest {
         assertThat(props.origenesNormalizados()).containsExactly("https://app.manti.es");
     }
 
+    @Test
+    void barraFinal_trasHostDeUnCaracter_seElimina() {
+        // Off-by-one de sinBarraFinal (review PR #166, BAJO): con host de un
+        // sólo carácter la barra final también se quita.
+        CorsProperties props = new CorsProperties(List.of("https://a/"));
+        assertThat(props.origenesNormalizados()).containsExactly("https://a");
+    }
+
     // --- Issue #56: patrones de origen (previews de Vercel) ---
 
     @Test
-    void patronDePreviewDeVercel_esValido() {
-        CorsProperties props =
-                new CorsProperties(List.of("https://mantiinmobiliaria-*.vercel.app"));
-        assertThat(props.origenesNormalizados())
-                .containsExactly("https://mantiinmobiliaria-*.vercel.app");
+    void patronDePreviewDeVercelAncladoAlScope_esValido() {
+        CorsProperties props = new CorsProperties(List.of(PATRON_PREVIEW));
+        assertThat(props.origenesNormalizados()).containsExactly(PATRON_PREVIEW);
     }
 
     @Test
@@ -84,14 +103,22 @@ class CorsPropertiesValidacionTest {
     }
 
     @Test
+    void patronEnDominioPropioSinAncla_esValido() {
+        // Dominio propio (no está en la denylist de plataformas compartidas):
+        // no hace falta ancla tras el comodín (review PR #166, MEDIO).
+        CorsProperties props = new CorsProperties(List.of("https://app-*-interno.manti.es"));
+        assertThat(props.origenesNormalizados()).containsExactly("https://app-*-interno.manti.es");
+    }
+
+    @Test
     void origenExacto_yPatron_convivenEnLaAllowlist() {
         CorsProperties props = new CorsProperties(List.of(
                 "https://mantiinmobiliaria.vercel.app",
-                "https://mantiinmobiliaria-*.vercel.app",
+                PATRON_PREVIEW,
                 " http://localhost:3000 "));
         assertThat(props.origenesNormalizados()).containsExactly(
                 "https://mantiinmobiliaria.vercel.app",
-                "https://mantiinmobiliaria-*.vercel.app",
+                PATRON_PREVIEW,
                 "http://localhost:3000");
     }
 
@@ -122,6 +149,29 @@ class CorsPropertiesValidacionTest {
                 .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> new CorsProperties(List.of("https://evil.*.com")).origenesNormalizados())
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    // --- Review de seguridad PR #166 (MEDIO): dominios de plataforma compartida ---
+
+    @Test
+    void patronSinAnclaEnDominioDePlataformaCompartida_fallaAlArrancar() {
+        // Cualquiera con cuenta gratuita en Vercel/GitHub/Netlify reclama el
+        // origen y, con allowCredentials=true, robaría la sesión (ALTO).
+        assertThatThrownBy(() -> new CorsProperties(List.of("https://*.vercel.app")).origenesNormalizados())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("compartido");
+        assertThatThrownBy(() -> new CorsProperties(List.of("https://*.github.io")).origenesNormalizados())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("compartido");
+        assertThatThrownBy(() -> new CorsProperties(List.of("https://mantiinmobiliaria-*.vercel.app")).origenesNormalizados())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("DESPUÉS del '*'");
+    }
+
+    @Test
+    void patronConAnclaEnDominioDePlataformaCompartida_esValido() {
+        CorsProperties props = new CorsProperties(List.of(PATRON_PREVIEW));
+        assertThat(props.origenesNormalizados()).containsExactly(PATRON_PREVIEW);
     }
 
     @Test
