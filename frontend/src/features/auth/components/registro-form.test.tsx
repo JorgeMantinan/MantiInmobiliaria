@@ -129,6 +129,29 @@ describe('RegistroForm', () => {
     expect(navegacion.push).not.toHaveBeenCalled();
   });
 
+  it('cuando_el_registro_falla_no_se_pide_sesion_y_se_pinta_el_error', async () => {
+    const usuario = userEvent.setup();
+    // Si el registro falla (p. ej. 400 de validación) NO se intenta el
+    // login posterior: no se pide sesión ni se navega.
+    vi.mocked(apiRegister).mockRejectedValue(
+      new ApiError(400, 'Validación fallida', '1 campo inválido'),
+    );
+    const { valor } = renderizarRegistro();
+
+    await rellenar(usuario, {
+      nombre: 'Ana Pérez',
+      email: 'ana@example.com',
+      password: 'secreto123',
+      confirmacion: 'secreto123',
+    });
+    await enviar(usuario);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('1 campo inválido');
+    expect(apiLogin).not.toHaveBeenCalled();
+    expect(valor.iniciarSesion).not.toHaveBeenCalled();
+    expect(navegacion.push).not.toHaveBeenCalled();
+  });
+
   it('con_datos_validos_registra_pide_sesion_e_inicia_sesion', async () => {
     const usuario = userEvent.setup();
     vi.mocked(apiRegister).mockResolvedValue(REGISTRO_ACEPTADO);
