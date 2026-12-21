@@ -81,12 +81,18 @@ Varios agentes pueden correr `./mvnw verify` a la vez sobre worktrees embebidos 
 Solución: cada worktree declara su propio sufijo con la variable de entorno **`MANTI_TEST_DB_SUFFIX`** (también vale la propiedad `manti.test.db.suffix` o `-Dmanti.test.db.suffix=...`). La BD de tests pasa a ser `manti_test` + sufijo:
 
 ```powershell
-# One-liner (recomendado para agentes): una sola línea con el verify
+# RECOMENDADO: una sola línea; la variable vive en el MISMO proceso que el verify
 $env:MANTI_TEST_DB_SUFFIX='-wt1' ; cd backend ; .\mvnw.cmd verify   # -> BD manti_test_wt1
 
-# O con el script (raíz del worktree; -Auto deriva el sufijo de la carpeta)
-powershell -ExecutionPolicy Bypass -File scripts\entorno-test.ps1 -Suffix -wt1
-cd backend ; .\mvnw.cmd verify
+# Alternativa: el script con -Comando (el proceso del verify hereda la variable)
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\entorno-test.ps1 -Suffix -wt1 -Comando 'cd backend; .\mvnw.cmd verify'
+
+# -Auto deriva el sufijo del nombre de la carpeta del worktree (también con -Comando)
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\entorno-test.ps1 -Auto -Comando 'cd backend; .\mvnw.cmd verify'
+
+# SIN -Comando: -File lanza un proceso HIJO y la variable NO persiste; sólo
+# sirve para imprimir la BD calculada o como prefijo de -Comando.
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\entorno-test.ps1 -Suffix -wt1
 
 # Volver a la BD clásica
 powershell -ExecutionPolicy Bypass -File scripts\entorno-test.ps1 -Clear
@@ -94,8 +100,8 @@ powershell -ExecutionPolicy Bypass -File scripts\entorno-test.ps1 -Clear
 
 Reglas:
 
-- **Sin la variable, nada cambia**: la suite usa `manti_test` clásico; `.github/workflows/ci.yml` no la define y queda intacto. Gate de compatibilidad: `verify` debe pasar **con y sin** la variable.
-- El sufijo se normaliza como en Java: minúsculas y todo lo que no sea `[a-z0-9_]` pasa a `_`; `-wt1` → `manti_test_wt1`, `-wt-x` → `manti_test_wt_x`.
+- **Sin la variable, nada cambia**: la suite usa `manti_test` clásico. En CI sólo el job `backend` la define a propósito (`MANTI_TEST_DB_SUFFIX=-wt1`) para ejercitar este wiring en cada PR. Gate local: `verify` debe pasar **con y sin** la variable.
+- El sufijo se normaliza como en Java: minúsculas (cultura invariante) y todo lo que no sea `[a-z0-9_]` pasa a `_`; `-wt1` → `manti_test_wt1`, `-wt-x` → `manti_test_wt_x`. **Máx. 52 caracteres**: más allá se lanza error claro en Java y en los scripts (evita que dos sufijos largos colisionen por truncado a 63).
 - La BD nueva la **crea y migra la propia suite** (`TestDatabaseBootstrap` + Flyway): la primera corrida de ese worktree tarda un poco más.
 - El rol `manti_test` es **compartido** entre worktrees (mismo password de test, no un secreto real): sólo cambia la BD, que es donde viven los datos.
 - `backend/scripts/reset-test-db.ps1` **respeta el sufijo**: sólo borra TU BD, así un reset ya no pisa la suite de otro agente.
