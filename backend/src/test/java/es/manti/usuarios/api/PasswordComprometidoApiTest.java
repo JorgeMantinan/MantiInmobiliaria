@@ -93,7 +93,7 @@ class PasswordComprometidoApiTest {
     }
 
     @Test
-    void register_conPasswordNoPwned_llamaAlPuertoYDevuelve201() throws Exception {
+    void register_conPasswordNoPwned_llamaAlPuertoYDevuelve202() throws Exception {
         String email = emailNuevo();
 
         mockMvc.perform(post("/api/v1/auth/register")
@@ -101,22 +101,26 @@ class PasswordComprometidoApiTest {
                         .content("""
                                 {"nombre":"Ana Test","email":"%s","password":"%s"}
                                 """.formatted(email, PASSWORD)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isAccepted());
 
         verify(passwordComprometido).estaComprometido(PASSWORD);
         assertThatUsuariosCreados(email, 1);
     }
 
-    /** El 409 de email duplicado tiene prioridad sobre el 400 de HIBP. */
+    /**
+     * La validación de HIBP va ANTES de mirar el email (patrón del PR #133):
+     * el 400 es idéntico exista o no la cuenta — antes este caso respondía
+     * 409 y era un oráculo de emails.
+     */
     @Test
-    void register_emailDuplicadoYPasswordPwned_devuelve409() throws Exception {
+    void register_emailDuplicadoYPasswordPwned_devuelve400() throws Exception {
         String email = emailNuevo();
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nombre":"Ana Test","email":"%s","password":"%s"}
                                 """.formatted(email, PASSWORD)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isAccepted());
 
         lenient().when(passwordComprometido.estaComprometido(anyString())).thenReturn(true);
         mockMvc.perform(post("/api/v1/auth/register")
@@ -124,7 +128,8 @@ class PasswordComprometidoApiTest {
                         .content("""
                                 {"nombre":"Otra Persona","email":"%s","password":"%s"}
                                 """.formatted(email, PASSWORD_NUEVA)))
-                .andExpect(status().isConflict());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("password"));
     }
 
     @Test
@@ -135,7 +140,7 @@ class PasswordComprometidoApiTest {
                         .content("""
                                 {"nombre":"Ana Test","email":"%s","password":"%s"}
                                 """.formatted(email, PASSWORD)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isAccepted());
         String token = pedirEnlace(email);
 
         // 1º canje con contraseña pwned → 400 de campo password.

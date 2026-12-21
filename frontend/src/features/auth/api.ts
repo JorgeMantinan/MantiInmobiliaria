@@ -4,7 +4,7 @@
  */
 import { apiFetch, combinarUrl } from "@/lib/api";
 import { API_BASE, CABECERA_CSRF, anunciarPerdidaDeSesion, guardarSesion } from "@/lib/auth";
-import type { AuthResponse, Credenciales, DatosRegistro, SolicitudPasswordOlvidada, SolicitudPasswordRestablecida, Usuario } from "./types";
+import type { AuthResponse, Credenciales, DatosRegistro, RegistroAceptado, SolicitudPasswordOlvidada, SolicitudPasswordRestablecida, Usuario } from "./types";
 
 const RUTAS = {
   registro: "/api/v1/auth/register",
@@ -16,14 +16,18 @@ const RUTAS = {
   passwordRestablecida: "/api/v1/auth/password/reset",
 } as const;
 
-export async function apiRegister(datos: DatosRegistro): Promise<AuthResponse> {
-  const sesion = await apiFetch<AuthResponse>(RUTAS.registro, {
+/**
+ * Alta de cuenta: `POST /api/v1/auth/register` responde SIEMPRE `202` con
+ * el mismo `{mensaje}`, exista o no el email (anti-enumeración, deuda #4),
+ * así que NO devuelve sesión. La sesión se pide después con {@link apiLogin}
+ * usando las mismas credenciales (auto-login del formulario).
+ */
+export function apiRegister(datos: DatosRegistro): Promise<RegistroAceptado> {
+  return apiFetch<RegistroAceptado>(RUTAS.registro, {
     method: "POST",
     body: datos,
     sinRefresco: true,
   });
-  guardarSesion(sesion);
-  return sesion;
 }
 
 export async function apiLogin(datos: Credenciales): Promise<AuthResponse> {

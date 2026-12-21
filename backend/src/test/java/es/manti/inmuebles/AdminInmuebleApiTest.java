@@ -578,13 +578,13 @@ class AdminInmuebleApiTest {
 
     private String registrarUsuario() throws Exception {
         String email = "it-user-" + UUID.randomUUID() + "@example.com";
-        return JsonPath.read(mockMvc.perform(post("/api/v1/auth/register")
+        mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nombre":"Usuario Test","email":"%s","password":"%s"}
                                 """.formatted(email, PASSWORD)))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString(), "$.accessToken");
+                .andExpect(status().isAccepted());
+        return login(email);
     }
 
     private String login(String email) throws Exception {

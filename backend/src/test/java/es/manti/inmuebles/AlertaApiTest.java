@@ -404,14 +404,20 @@ class AlertaApiTest {
 
     private String registrarUsuario() throws Exception {
         String email = "it-alerta-api-" + UUID.randomUUID() + "@example.com";
-        MvcResult resultado = mockMvc.perform(post("/api/v1/auth/register")
+        mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nombre":"Usuario Alerta","email":"%s","password":"%s"}
                                 """.formatted(email, PASSWORD)))
-                .andExpect(status().isCreated())
+                .andExpect(status().isAccepted());
+        MvcResult login = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","password":"%s"}
+                                """.formatted(email, PASSWORD)))
+                .andExpect(status().isOk())
                 .andReturn();
-        return JsonPath.read(resultado.getResponse().getContentAsString(), "$.accessToken");
+        return JsonPath.read(login.getResponse().getContentAsString(), "$.accessToken");
     }
 
     /** Id del usuario dueño del token, leído del endpoint /me (claims del JWT). */

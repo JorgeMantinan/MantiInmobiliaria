@@ -130,6 +130,6 @@ class PasswordResetAsyncEnvioTest {
                         .content("""
                                 {"nombre":"Ana Test","email":"%s","password":"secreto123"}
                                 """.formatted(email)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isAccepted());
     }
 }

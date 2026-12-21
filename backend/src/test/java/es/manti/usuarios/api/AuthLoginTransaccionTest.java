@@ -1,7 +1,6 @@
 package es.manti.usuarios.api;
 
 import es.manti.usuarios.application.AuthService;
-import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,7 +11,6 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
@@ -30,9 +28,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>Dos niveles de verificación:</p>
  * <ol>
- *   <li><b>comportamiento visible idéntico</b>: registro → login OK y los dos
- *       caminos de login fallido (password incorrecta y usuario inexistente)
- *       responden exactamente igual que antes de partir la transacción;</li>
+ *   <li><b>comportamiento visible</b>: el registro responde SIEMPRE 202
+ *       genérico (anti-enumeración, deuda #4) y el login posterior con las
+ *       mismas credenciales devuelve la sesión completa; los dos caminos de
+ *       login fallido (password incorrecta y usuario inexistente) responden
+ *       exactamente igual que antes de partir la transacción;</li>
  *   <li><b>invariante estructural</b>: {@code login} y {@code registrar} NO
  *       pueden volver a llevar {@code @Transactional}, que es justo lo que
  *       retenía una conexión de Hikari durante los 60-150 ms de BCrypt.</li>
@@ -58,17 +58,19 @@ class AuthLoginTransaccionTest {
     }
 
     @Test
-    void registroYLogin_devuelvenSesionCompleta_conElMensajeDeSiempre() throws Exception {
+    void registroResponde202GenericoYLoginDevuelveSesionCompleta() throws Exception {
         String email = emailNuevo();
+        // Anti-enumeración (deuda #4): el registro NUNCA devuelve sesión
+        // ni cookie — la respuesta es idéntica exista o no el email.
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nombre":"Ana Test","email":"%s","password":"%s"}
                                 """.formatted(email, PASSWORD)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.accessToken").isNotEmpty())
-                .andExpect(jsonPath("$.user.email").value(email))
-                .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("refresh_token=")));
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.mensaje").isString())
+                .andExpect(jsonPath("$.accessToken").doesNotExist())
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
 
         mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -143,14 +145,12 @@ class AuthLoginTransaccionTest {
     }
 
     private void registrar(String email) throws Exception {
-        MvcResult resultado = mockMvc.perform(post("/api/v1/auth/register")
+        mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nombre":"Ana Test","email":"%s","password":"%s"}
                                 """.formatted(email, PASSWORD)))
-                .andExpect(status().isCreated())
-                .andReturn();
-        Cookie refresh = resultado.getResponse().getCookie("refresh_token");
-        assertThat(refresh).as("cookie refresh_token en el registro").isNotNull();
+                .andExpect(status().isAccepted())
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
     }
 }

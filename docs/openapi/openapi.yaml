@@ -364,10 +364,12 @@ paths:
     post:
       tags:
       - Auth
-      summary: Registra un usuario y le devuelve la sesión (auto-login)
+      summary: Registra un usuario (respuesta idéntica exista o no el email)
       description: "El password se comprueba contra las filtraciones públicas de Have\
         \ I Been Pwned (k-anonymity, issue #10): si aparece, se responde 400 con `errors[0].field\
-        \ = password`."
+        \ = password`. La respuesta es SIEMPRE 202 con el mismo cuerpo, también si\
+        \ el email ya estaba registrado (sin enumeración de emails); el registro ya\
+        \ no emite sesión, para entrar hay que llamar a `POST /api/v1/auth/login`."
       operationId: registrar
       requestBody:
         content:
@@ -376,12 +378,13 @@ paths:
               $ref: "#/components/schemas/RegistroRequest"
         required: true
       responses:
-        "201":
-          description: Usuario creado; sesión emitida
+        "202":
+          description: Registro recibido (respuesta idéntica si el email ya estaba
+            registrado)
           content:
             '*/*':
               schema:
-                $ref: "#/components/schemas/AuthResponse"
+                $ref: "#/components/schemas/RegistroResponse"
         "400":
           description: Validación fallida o contraseña comprometida en filtraciones
             públicas (ProblemDetail)
@@ -390,7 +393,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
         "409":
-          description: Email ya registrado
+          description: Conflicto de integridad ajeno al email (no depende de su existencia;
+            nunca revela si el email estaba registrado)
           content:
             '*/*':
               schema:
@@ -2442,6 +2446,11 @@ components:
       - email
       - nombre
       - password
+    RegistroResponse:
+      type: object
+      properties:
+        mensaje:
+          type: string
     AuthResponse:
       type: object
       description: "Sesión emitida: access token en body + refresh token en cookie\
