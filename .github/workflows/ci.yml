@@ -41,6 +41,13 @@ jobs:
       # en local la crea la propia suite (TestDatabaseBootstrap).
       TEST_DB_URL: jdbc:postgresql://localhost:5432/manti_test
       TEST_ADMIN_URL: jdbc:postgresql://localhost:5432/postgres
+      # Aislamiento por worktree (PR #164): la suite corre a proposito contra
+      # manti_test_wt1 para ejercitar en cada PR el wiring de
+      # MANTI_TEST_DB_SUFFIX (ContextCustomizer + bootstrap + Flyway). La BD
+      # nueva la crea y migra la propia suite contra el service container; el
+      # paso "Crear BD y rol" sigue preparando ademas la clasica manti_test.
+      # Sin esta variable el job se comporta exactamente como siempre.
+      MANTI_TEST_DB_SUFFIX: "-wt1"
     services:
       postgres:
         image: ghcr.io/jorgemantinan/postgres:18-alpine

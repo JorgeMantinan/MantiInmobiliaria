@@ -15,6 +15,13 @@ services:
     #     (sin él las columnas de bloqueo/IO salen a 0 y el plan es incompleto);
     #     se puede cambiar en caliente, aquí queda declarado junto al resto.
     #   * pg_stat_statements.max=5000: acota la memoria que usa el módulo.
+    #   * max_connections=200: el default de PostgreSQL (100) no da para
+    #     varias suites de tests en paralelo (agentes en worktrees): cada JVM
+    #     de la suite manti ~10-15 contextos Spring con pools de 3 conexiones
+    #     (~30-45 clientes) más la app dev. Con 2-3 agentes a la vez se
+    #     agotaban los "connection slots". El aislamiento de BD por worktree
+    #     (MANTI_TEST_DB_SUFFIX) evita el choque de DATOS; este techo evita el
+    #     choque de CONEXIONES. Se recrea el contenedor (el volumen NO se toca).
     # El volumen existente sigue funcionando: sólo cambian los argumentos del
     # servidor (docker recrea el contenedor, NO el volumen). La extensión se
     # crea UNA vez por base de datos: automática en volúmenes nuevos (script de
@@ -29,6 +36,8 @@ services:
       - track_io_timing=on
       - -c
       - pg_stat_statements.max=5000
+      - -c
+      - max_connections=200
     environment:
       POSTGRES_DB: manti
       POSTGRES_USER: manti

@@ -8,6 +8,7 @@ import es.manti.inmuebles.domain.InmuebleMediaRepository;
 import es.manti.inmuebles.domain.InmuebleNoEncontradoException;
 import es.manti.inmuebles.domain.InmuebleRepository;
 import es.manti.inmuebles.domain.InmuebleYaEliminadoException;
+import es.manti.shared.pagination.Paginacion;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -41,12 +42,6 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class GestionInmuebleService {
 
-    /** Tamaño de página del listado admin: se acota a 1..100 (skill api-rest). */
-    static final int TAMANO_MAXIMO = 100;
-
-    /** Índice máximo de página del listado admin: corta OFFSET profundos (issue #155). */
-    static final int PAGINA_MAXIMA = 10_000;
-
     private final InmuebleRepository repository;
     private final InmuebleMediaRepository media;
     private final ConteoInmueblesCache conteoCache;
@@ -61,8 +56,8 @@ public class GestionInmuebleService {
      */
     @Transactional(readOnly = true)
     public ListadoAdminInmuebles listar(ListadoAdminCommand comando) {
-        int pagina = Math.clamp(comando.page(), 0, PAGINA_MAXIMA);
-        int tamano = Math.clamp(comando.size(), 1, TAMANO_MAXIMO);
+        int pagina = Math.clamp(comando.page(), 0, Paginacion.PAGINA_MAXIMA);
+        int tamano = Math.clamp(comando.size(), 1, Paginacion.TAMANO_MAXIMO);
         InmuebleFiltros filtros = new InmuebleFiltros(
                 comando.estado(), null, comando.municipio(),
                 null, null, null, comando.destacado());

@@ -7,6 +7,7 @@ import es.manti.profesionales.domain.SolicitudIdempotencia;
 import es.manti.profesionales.domain.SolicitudIdempotenciaRepository;
 import es.manti.profesionales.domain.SolicitudRepository;
 import es.manti.shared.log.Pii;
+import es.manti.shared.pagination.Paginacion;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -45,12 +46,6 @@ public class SolicitudService {
 
     /** Código HTTP que se guarda como respuesta original del alta (201 Created). */
     static final int CODIGO_ALTA = 201;
-
-    /** Tamaño de página del listado admin: se acota a 1..100 (skill api-rest). */
-    static final int TAMANO_MAXIMO = 100;
-
-    /** Índice máximo de página del listado admin: corta OFFSET profundos (issue #150). */
-    static final int PAGINA_MAXIMA = 10_000;
 
     private final SolicitudRepository solicitudes;
     private final GremioService gremios;
@@ -200,8 +195,8 @@ public class SolicitudService {
      */
     @Transactional(readOnly = true)
     public ListadoAdminSolicitudes listar(int page, int size) {
-        int pagina = Math.clamp(page, 0, PAGINA_MAXIMA);
-        int tamano = Math.clamp(size, 1, TAMANO_MAXIMO);
+        int pagina = Math.clamp(page, 0, Paginacion.PAGINA_MAXIMA);
+        int tamano = Math.clamp(size, 1, Paginacion.TAMANO_MAXIMO);
         List<Solicitud> filas = solicitudes.pagina(pagina, tamano);
         long total = solicitudes.contar();
         Long totalPaginas = (total + tamano - 1) / tamano;
