@@ -281,10 +281,11 @@ manti:
   # ---------------------------------------------------------------------------
   purgas:
     enabled: ${PURGAS_ENABLED:true}
-    # Días que una fila ENVIADA del outbox se conserva antes de borrarse; las
-    # FALLIDA conservan el DOBLE (su ultimo_error es el único rastro de
-    # diagnóstico y no hay columna de actualización). Las PENDIENTE no se
-    # tocan nunca. Ver NotificacionOutboxPurgaService.
+    # Días que una fila ENVIADA del outbox se conserva ANTES de borrarse (medidos
+    # desde su envío real, enviado_en); las FALLIDA conservan el DOBLE (su
+    # ultimo_error es el único rastro de diagnóstico y no hay columna de
+    # actualización). Rango 1..3650 (fuera de él el arranque revienta). Las
+    # PENDIENTE no se tocan nunca. Ver NotificacionOutboxPurgaService.
     outbox-dias: ${PURGAS_OUTBOX_DIAS:30}
   # ---------------------------------------------------------------------------
   # issue #96 — ALERTAS DE BÚSQUEDA: evaluación programada de las alertas
