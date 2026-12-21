@@ -12,28 +12,40 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Set;
 
 /**
- * Defensa en profundidad (issue #56, review de seguridad PR #166): en los
- * endpoints con cookie de refresh ({@code /refresh} y {@code /logout}) el
- * header {@code Origin}, cuando viene, debe pertenecer a la allowlist CORS
- * (origen exacto o patrón ya validado y anclado en {@link CorsProperties});
- * cualquier otro origen recibe <b>403 ANTES</b> de procesar la petición.
+ * Origen EXACTO en los endpoints con cookie de refresh (issue #56, review de
+ * seguridad PR #166 — Fix A): {@code /api/v1/auth/refresh} y
+ * {@code /api/v1/auth/logout} sólo aceptan un header {@code Origin} que sea
+ * un origen EXACTO de la allowlist (en prod,
+ * {@code https://mantiinmobiliaria.vercel.app}; en local el {@code localhost}
+ * configurado). Cualquier origen de PATRÓN — aunque supere el CORS general —
+ * recibe <b>403 ANTES</b> de procesar. Sin cabecera {@code Origin}
+ * (curl, móvil nativo) no se valida nada.
  *
- * <p>Cubre lo que el filtro CORS no cubre: una petición "simple" no dispara
- * preflight y el navegador sólo oculta la respuesta, pero el servidor la
- * procesaría igual (y rotaría el refresh). La comparación es la MISMA del
- * filtro CORS ({@code CorsConfiguration#checkOrigin}) sobre la allowlist
- * validada, con lo que un origin reclamable por terceros
- * ({@code https://mantiinmobiliaria-evil.vercel.app}) no casa con el patrón
- * anclado {@code https://mantiinmobiliaria-*-manti.vercel.app} y queda fuera
- * aunque alguien evitara el preflight.</p>
+ * <p><b>Por qué sólo exactos</b>: un patrón, por muy anclado que esté, no
+ * cierra el hueco del dominio por defecto de Vercel —
+ * {@code <nombre-proyecto>.vercel.app} es único por PROYECTO, así que un
+ * atacante que cree el proyecto {@code mantiinmobiliaria-evil-manti} obtiene
+ * {@code mantiinmobiliaria-evil-manti.vercel.app}, estructuralmente idéntico a
+ * un preview legítimo (prefijo ✓ + comodín ✓ + sufijo {@code -manti.vercel.app}
+ * ✓). Ninguna forma de patrón lo cierra: sólo la allowlist exacta.</p>
  *
- * <p>Sin cabecera {@code Origin} (curl, móvil nativo) NO se valida nada: esos
- * clientes no envían cookies cross-site de forma automática y los tests/CLI
- * existentes siguen funcionando. El {@code Origin} literal {@code null}
- * (iframe sandbox) tampoco casa con la allowlist ⇒ 403.</p>
+ * <p><b>Efecto funcional (intencionado, alineado con #56)</b>: los previews
+ * del frontend pierden la capacidad de refrescar sesión — la sesión preview
+ * dura sólo el TTL del access token — porque no deben mantener sesiones
+ * autenticadas largas contra datos de producción hasta que el dueño haga
+ * Neon branching + Deployment Protection (fase 2 del issue). El CORS con
+ * patrón sigue permitiendo las lecturas públicas desde previews (GET de
+ * inmuebles/mercado/gremios). Si algún día se necesita login en preview, la
+ * vía es <b>Fix B</b>: vincular el refresh token al {@code Origin} de emisión
+ * (opción futura, no implementada).</p>
+ *
+ * <p>La comparación es la del filtro CORS
+ * ({@code CorsConfiguration#checkOrigin}) sobre la allowlist EXACTA; el
+ * {@code Origin} literal {@code null} (iframe sandbox) tampoco casa ⇒ 403.</p>
  */
 public class CookieEndpointOriginFilter extends OncePerRequestFilter {
 
@@ -41,13 +53,14 @@ public class CookieEndpointOriginFilter extends OncePerRequestFilter {
             "/api/v1/auth/refresh",
             "/api/v1/auth/logout");
 
-    private final CorsConfiguration allowlist;
+    private final CorsConfiguration allowlistExacta;
 
     public CookieEndpointOriginFilter(CorsProperties propiedades) {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOriginPatterns(propiedades.origenesNormalizados());
+        List<String> exactos = propiedades.origenesExactos();
+        configuration.setAllowedOrigins(exactos);
         configuration.setAllowCredentials(true);
-        this.allowlist = configuration;
+        this.allowlistExacta = configuration;
     }
 
     @Override
@@ -59,13 +72,13 @@ public class CookieEndpointOriginFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
         String origen = request.getHeader(HttpHeaders.ORIGIN);
-        if (origen == null || origen.isBlank() || allowlist.checkOrigin(origen) != null) {
+        if (origen == null || origen.isBlank() || allowlistExacta.checkOrigin(origen) != null) {
             filterChain.doFilter(request, response);
             return;
         }
         ProblemResponseWriter.write(response, HttpStatus.FORBIDDEN, "origen",
                 "Origen no permitido",
-                "El origen de la petición no está en la allowlist CORS",
+                "Sólo los orígenes exactos de la allowlist pueden refrescar sesión",
                 AuthRequestPath.normalizar(request));
     }
 }
