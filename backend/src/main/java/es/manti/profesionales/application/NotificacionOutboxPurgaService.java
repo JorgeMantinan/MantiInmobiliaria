@@ -30,9 +30,10 @@ import org.springframework.transaction.annotation.Transactional;
  * </ul>
  *
  * <p>La retención es configurable con {@code manti.purgas.outbox-dias}
- * (default 30, ver {@code application.yml}); el interruptor global de las
- * purgas es el de siempre, {@code manti.purgas.enabled}, que decide si el job
- * llega a crearse.</p>
+ * (default 30, ver {@code application.yml}) dentro del rango
+ * {@value #MAX_DIAS_RETENCION} — fuera de él el arranque revienta; el
+ * interruptor global de las purgas es el de siempre,
+ * {@code manti.purgas.enabled}, que decide si el job llega a crearse.</p>
  *
  * <p>La ejecución programada vive en {@link NotificacionOutboxPurgaJob}
  * (cron diario); aquí sólo está la acción, para poder invocarla a mano y
@@ -42,6 +43,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class NotificacionOutboxPurgaService {
 
+    /**
+     * Techo de la retención configurada: 10 años. No es un límite de negocio
+     * sino de seguridad del propio barrido — {@code :dias * 2} se calcula en
+     * {@code make_interval} como entero, y un {@code PURGAS_OUTBOX_DIAS}
+     * gigante lo desbordaría («integer out of range») dejando la pura
+     * imposible de ejecutar.
+     */
+    public static final int MAX_DIAS_RETENCION = 3650;
+
     private final NotificacionOutboxRepository outbox;
 
     /** Retención base en días para las filas ENVIADA (FALLIDA usa el doble). */
@@ -49,9 +59,13 @@ public class NotificacionOutboxPurgaService {
 
     public NotificacionOutboxPurgaService(NotificacionOutboxRepository outbox,
                                           @Value("${manti.purgas.outbox-dias:30}") int diasRetencion) {
-        if (diasRetencion < 1) {
-            throw new IllegalArgumentException(
-                    "manti.purgas.outbox-dias debe ser >= 1, fue " + diasRetencion);
+        // Fail-fast en el arranque, igual que los guards de los *Properties
+        // (revisión seguridad): un typo por variable de entorno debe reventar
+        // el arranque, no dejar la retención de PII sin purgar en silencio.
+        // El repositorio NO se toca aquí: el guard salta antes de usarlo.
+        if (diasRetencion < 1 || diasRetencion > MAX_DIAS_RETENCION) {
+            throw new IllegalStateException("manti.purgas.outbox-dias debe estar entre 1 y "
+                    + MAX_DIAS_RETENCION + ", fue " + diasRetencion);
         }
         this.outbox = outbox;
         this.diasRetencion = diasRetencion;
