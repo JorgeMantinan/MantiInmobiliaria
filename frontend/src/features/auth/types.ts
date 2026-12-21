@@ -15,6 +15,13 @@ export type Credenciales = Readonly<{ email: string; password: string }>;
 
 export type DatosRegistro = Readonly<{ nombre: string; email: string; password: string }>;
 
+/**
+ * Respuesta de `POST /api/v1/auth/register`: SIEMPRE la misma, exista o no
+ * el email (anti-enumeración, deuda #4) — no lleva tokens ni datos de la
+ * cuenta.
+ */
+export type RegistroAceptado = Readonly<{ mensaje: string }>;
+
 export type SolicitudPasswordOlvidada = Readonly<{ email: string }>;
 
 export type SolicitudPasswordRestablecida = Readonly<{ token: string; password: string }>;

@@ -6,7 +6,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Boton } from '@/components/ui/boton';
 import { Campo } from '@/components/ui/campo';
-import { apiRegister } from '@/features/auth/api';
+import { apiLogin, apiRegister } from '@/features/auth/api';
 import { AVISO_ERROR, mensajeDeError } from '@/features/auth/mensajes';
 import { useSesion } from '@/features/auth/session';
 import type { ErroresRegistro } from '@/features/auth/validacion';
@@ -16,11 +16,13 @@ import {
   hayErrores,
   validarRegistro,
 } from '@/features/auth/validacion';
-import { esApiError } from '@/lib/api';
 
-const MENSAJE_EMAIL_REPETIDO = 'Ese email ya está registrado.';
-
-/** Alta de cuenta: el backend devuelve tokens, así que queda auto-login. */
+/**
+ * Alta de cuenta. El registro responde SIEMPRE `202` con el mismo mensaje,
+ * exista o no el email (anti-enumeración, deuda #4): la sesión se pide
+ * después con las mismas credenciales (auto-login) y, si el login falla,
+ * se pinta el error genérico — nunca un "email ya registrado".
+ */
 export function RegistroForm() {
   const router = useRouter();
   const { iniciarSesion } = useSesion();
@@ -45,15 +47,12 @@ export function RegistroForm() {
 
     setEnviando(true);
     try {
-      const sesion = await apiRegister({ nombre, email, password });
+      await apiRegister({ nombre, email, password });
+      const sesion = await apiLogin({ email, password });
       iniciarSesion(sesion);
       router.push('/');
     } catch (causa) {
-      setErrorApi(
-        esApiError(causa) && causa.status === 409
-          ? MENSAJE_EMAIL_REPETIDO
-          : mensajeDeError(causa),
-      );
+      setErrorApi(mensajeDeError(causa));
     } finally {
       setEnviando(false);
     }
