@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Docker desde cero — Guía de estudio (MantiInmobiliaria)</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", "Trebuchet MS", sans-serif;
+    color: #3d3733; background: #fffdf9; font-size: 10.5pt; line-height: 1.55;
+    margin: 0;
+  }
+  /* ---------- portada ---------- */
+  .portada {
+    page-break-after: always; text-align: left; padding-top: 60px;
+  }
+  .portada .marca {
+    display: inline-block; background: #8a6a45; color: #fffdf9;
+    padding: 6px 18px; border-radius: 4px; letter-spacing: 3px; font-size: 11pt;
+  }
+  .portada h1 { font-size: 34pt; margin: 28px 0 6px; line-height: 1.1; color: #2e2a26; }
+  .portada h2 { font-size: 15pt; font-weight: 400; color: #6b6157; margin: 0 0 36px; }
+  .portada .meta {
+    border-top: 2px solid #e4d9c9; padding-top: 18px; font-size: 10.5pt; color: #6b6157;
+  }
+  .portada .meta b { color: #3d3733; }
+  .portada .caja {
+    background: #f4ede3; border: 1px solid #e4d9c9; border-radius: 8px;
+    padding: 16px 20px; margin-top: 34px; font-size: 10.5pt;
+  }
+  /* ---------- estructura ---------- */
+  h1.seccion {
+    font-size: 17pt; color: #2e2a26; margin: 0 0 12px;
+    border-bottom: 3px solid #8a6a45; padding-bottom: 6px;
+    page-break-before: always; page-break-after: avoid;
+  }
+  h1.seccion .num { color: #8a6a45; margin-right: 10px; }
+  h2 { font-size: 12.5pt; color: #5a4632; margin: 20px 0 8px; page-break-after: avoid; }
+  h3 { font-size: 11pt; color: #8a6a45; margin: 14px 0 6px; page-break-after: avoid; }
+  p { margin: 6px 0; }
+  ul, ol { margin: 6px 0; padding-left: 22px; }
+  li { margin: 3px 0; }
+  strong { color: #2e2a26; }
+  /* ---------- bloques ---------- */
+  pre {
+    background: #2e2a26; color: #f0e8dc; padding: 10px 14px; border-radius: 6px;
+    font-family: Consolas, "Courier New", monospace; font-size: 9.5pt; line-height: 1.45;
+    white-space: pre-wrap; page-break-inside: avoid; margin: 8px 0;
+  }
+  pre .c { color: #9a8b76; } /* comentario */
+  pre .p { color: #d8a657; } /* prompt */
+  code {
+    font-family: Consolas, "Courier New", monospace; background: #f4ede3;
+    padding: 1px 5px; border-radius: 3px; font-size: 9.5pt; color: #7a4f1d;
+  }
+  pre code { background: none; color: inherit; padding: 0; }
+  /* ---------- tablas ---------- */
+  table {
+    width: 100%; border-collapse: collapse; margin: 10px 0;
+    font-size: 9.5pt; page-break-inside: avoid;
+  }
+  th {
+    background: #5a4632; color: #fffdf9; text-align: left;
+    padding: 7px 10px; font-weight: 600;
+  }
+  td { border-bottom: 1px solid #e4d9c9; padding: 6px 10px; vertical-align: top; }
+  tr:nth-child(even) td { background: #faf6f0; }
+  td.cmd { font-family: Consolas, monospace; font-size: 9pt; color: #7a4f1d; white-space: nowrap; }
+  /* ---------- cajas ---------- */
+  .caja { border-radius: 6px; padding: 10px 14px; margin: 10px 0; page-break-inside: avoid; }
+  .nota  { background: #f4ede3; border-left: 4px solid #8a6a45; }
+  .peligro { background: #fbeeec; border-left: 4px solid #a4443c; }
+  .peligro b { color: #a4443c; }
+  .tip  { background: #edf3ec; border-left: 4px solid #4f7a4a; }
+  .tip b { color: #4f7a4a; }
+  .caja .tit { font-weight: 700; display: block; margin-bottom: 3px; }
+  /* ---------- diagramas ---------- */
+  .diagrama {
+    font-family: Consolas, monospace; font-size: 9pt; background: #f4ede3;
+    border: 1px solid #e4d9c9; border-radius: 6px; padding: 12px 16px;
+    white-space: pre; page-break-inside: avoid; color: #4a4038; margin: 10px 0;
+  }
+  /* ---------- ejercicios ---------- */
+  .ejercicio {
+    border: 1px solid #e4d9c9; border-radius: 8px; padding: 10px 14px;
+    margin: 10px 0; background: #fffdf9; page-break-inside: avoid;
+  }
+  .ejercicio .n {
+    display: inline-block; background: #8a6a45; color: #fffdf9; border-radius: 50%;
+    width: 22px; height: 22px; text-align: center; line-height: 22px;
+    font-size: 10pt; margin-right: 8px; font-weight: 700;
+  }
+  .ejercicio .tit { font-weight: 700; color: #2e2a26; }
+  .ejercicio .verif { color: #4f7a4a; font-size: 9.5pt; margin-top: 4px; }
+  /* ---------- toc ---------- */
+  .toc { page-break-after: always; }
+  .toc h1 { font-size: 17pt; border-bottom: 3px solid #8a6a45; padding-bottom: 6px; }
+  .toc ol { list-style: none; padding-left: 0; font-size: 11pt; }
+  .toc li { padding: 5px 0; border-bottom: 1px dotted #e4d9c9; }
+  .toc .n { color: #8a6a45; font-weight: 700; margin-right: 10px; }
+  .destacado { background: #f4ede3; border: 1px solid #e4d9c9; border-radius: 6px; padding: 10px 14px; margin: 10px 0; }
+  .footer { margin-top: 30px; font-size: 8.5pt; color: #9a8b76; border-top: 1px solid #e4d9c9; padding-top: 8px; }
+</style>
+</head>
+<body>
+
+<!-- ============================== PORTADA ============================== -->
+<div class="portada">
+  <span class="marca">GUÍA DE ESTUDIO</span>
+  <h1>Docker desde cero</h1>
+  <h2>Cómo se usa, para qué sirve y cómo funciona en este proyecto</h2>
+  <div class="meta">
+    <p><b>Proyecto:</b> MantiInmobiliaria — portal inmobiliario (Spring Boot + Next.js + PostgreSQL)</p>
+    <p><p><b>Nivel:</b> desde ninguna idea hasta leer un Dockerfile y tocar un docker-compose</p>
+    <p><b>Fecha:</b> 13 de diciembre de 2026 · <b>Repo:</b> JorgeMantinan/MantiInmobiliaria</p>
+  </div>
+  <div class="caja">
+    <b>Cómo estudiar esta guía</b>
+    <ul>
+      <li><b>Primera pasada (30 min):</b> léela entera sin tocar la terminal. Marca lo que no entiendas.</li>
+      <li><b>Segunda pasada:</b> ve a la sección4 y haz los6 primeros ejercicios con la terminal abierta.</li>
+      <li><b>Tercera pasada:</b> los10 ejercicios de la sección11 + repaso del glosario.</li>
+      <li>Cada comando está escrito <b>tal cual</b> para este repositorio: cópialo y ejecútalo.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============================== ÍNDICE ============================== -->
+<div class="toc">
+  <h1>Índice</h1>
+  <ol>
+    <li><span class="n">1</span>¿Qué es Docker y por qué existe?</li>
+    <li><span class="n">2</span>Cuatro conceptos que lo cruzan todo</li>
+    <li><span class="n">3</span>Docker en MantiInmobiliaria: qué hay de verdad en el repo</li>
+    <li><span class="n">4</span>Tu primer día con Docker (práctica guiada)</li>
+    <li><span class="n">5</span>Anatomía del docker-compose.yml del proyecto</li>
+    <li><span class="n">6</span>El Dockerfile del backend: construcción por capas</li>
+    <li><span class="n">7</span>Tabla de comandos esenciales</li>
+    <li><span class="n">8</span>Volumenes: dónde viven tus datos (y cómo NO perderlos)</li>
+    <li><span class="n">9</span>Seguridad y buenas prácticas aplicadas al repo</li>
+    <li><span class="n">10</span>Averías típicas y cómo salir de ellas</li>
+    <li><span class="n">11</span>Ejercicios de estudio (checklist)</li>
+    <li><span class="n">12</span>Glosario de bolsillo</li>
+    <li><span class="n">13</span>Siguientes pasos</li>
+  </ol>
+</div>
+
+<!-- ==============================1 ============================== -->
+<h1 class="seccion"><span class="num">1</span>¿Qué es Docker y por qué existe?</h1>
+
+<p>Instalar el entorno de este proyecto a mano exigiría: Java25, Maven, Node20, PostgreSQL18
+y además que <strong>cada versión coincida</strong> en todos los ordenadores. Si mañana alguien
+clona el repo y tiene PostgreSQL12 (como el equipo de este proyecto), las migraciones se
+comportan distinto. Ese problema de siempre se llama <em>"en mi máquina funciona"</em>.</p>
+
+<p><strong>Docker empaqueta el entorno junto con lo que necesita</strong>: tú dices "necesito
+PostgreSQL18 con estos ajustes", Docker lo levanta igual en tu PC, en el de un compañero y en
+el servidor de CI, sin instalar nada en el sistema.</p>
+
+<div class="destacado">
+<b>La analogía que lo explica todo</b><br>
+<ul>
+  <li><b>Imagen</b> = una receta de cocina escrita: qué ingredientes (librerías), qué paso a paso (comandos). Es inmutable: nadie la modifica, se copia.</li>
+  <li><b>Contenedor</b> = el plato preparado siguiendo esa receta: algo que se ejecuta <em>ahora</em>. Puedes pararlo, reiniciarlo o tirarlo; la receta (imagen) sigue ahí.</li>
+  <li><b>Volumen</b> = la despensa: si tiras el plato, lo de la despensa no se tira. Los datos que importan viven aquí, no en el contenedor.</li>
+  <li><b>Compose</b> = la receta del restaurante entero: un solo fichero YAML que dice qué platos (servicios) levantar y cómo se relacionan entre sí.</li>
+</ul>
+</div>
+
+<h2>Docker frente a una máquina virtual</h2>
+<table>
+  <tr><th></th><th>Máquina virtual (VirtualBox…)</th><th>Contenedor Docker</th></tr>
+  <tr><td><b>Qué incluye</b></td><td>Sistema operativo completo (Linux entero)</td><td>Sólo la app y sus dependencias; usa el kernel del host</td></tr>
+  <tr><td><b>Arranque</b></td><td>Minutos</td><td>Segundos</td></tr>
+  <tr><td><b>Peso</b></td><td>Gigabytes</td><td>Decenas de MB (la imagen de PostgreSQL de este proyecto: ~90 MB)</td></tr>
+  <tr><td><b>Aislamiento</b></td><td>Total</td><td>Procesos aislados, mismo núcleo</td></tr>
+  <tr><td><b>Coste</b></td><td>Alto (CPU/RAM reservados)</td><td>Casi nulo hasta que lo usas</td></tr>
+</table>
+
+<div class="nota caixa"><span class="tit">💡 Dato para el examen (y para la vida)</span>
+Docker no es "una VM más ligera": <b>no lleva sistema operativo dentro</b>. El contenedor es
+un proceso (o grupo de procesos) del propio ordenador, aislado con las herramientas del kernel
+Linux (namespaces y cgroups). Por eso arranca en segundos y por eso "pesa" poco.</div>
+
+<!-- ==============================2 ============================== -->
+<h1 class="seccion"><span class="num">2</span>Cuatro conceptos que lo cruzan todo</h1>
+
+<table>
+  <tr><th>Concepto</th><th>Qué es en una frase</th><th>Cómo se ve en este proyecto</th></tr>
+  <tr>
+    <td><b>Imagen</b></td>
+    <td>Plantilla inmutable identificada por <code>nombre:tag</code> (p.ej. <code>postgres:18-alpine</code>).</td>
+    <td><code>postgres:18-alpine</code> en compose; <code>eclipse-temurin:25-jre-alpine</code> en el Dockerfile del backend.</td>
+  </tr>
+  <tr>
+    <td><b>Contenedor</b></td>
+    <td>Una instancia en marcha de una imagen. Tiene ciclo de vida propio.</td>
+    <td>El contenedor <code>manti-postgres</code> que aparece en <code>docker compose ps</code>.</td>
+  </tr>
+  <tr>
+    <td><b>Volumen</b></td>
+    <td>Zona de datos persistente fuera del contenedor; sobrevive a <code>down</code>.</td>
+    <td>El volumen nombrado <code>pgdata</code> con la base de datos entera.</td>
+  </tr>
+  <tr>
+    <td><b>Compose</b></td>
+    <td>Un YAML que define y arranca varios servicios como uno solo.</td>
+    <td><code>docker-compose.yml</code> en la raíz del repo: hoy, un servicio (PostgreSQL).</td>
+  </tr>
+</table>
+
+<h2>El ciclo de vida de un contenedor</h2>
+<div class="diagrama">        docker compose up -d
+               │
+               ▼
+        ┌─────────────┐   stop    ┌─────────────┐
+   ───► │  CORRIENDO   │ ────────► │   PARADO     │
+        │  (healthy)   │ ◄──────── │  (sigue     │
+        └─────────────┘   start    │   existiendo)│
+               │                   └─────────────┘
+               │ down                      │ down -v
+               ▼                           ▼
+        ┌─────────────┐             ┌──────────────┐
+        │  ELIMINADO  │             │ ELIMINADO +  │
+        │ (el volumen │             │ VOLUMEN      │
+        │  SIGUE)     │             │ (¡datos      │
+        └─────────────┘             │  fuera!)     │
+                                    └──────────────┘</div>
+
+<div class="peligro caixa"><span class="tit">⚠️ La distinción más importante de la guía</span>
+<b><code>docker compose down</code> NO borra tus datos</b> (sólo los contenedores y la red).
+<b><code>docker compose down -v</code> SÍ los borra</b> (borra también los volúmenes = la BD local
+entera). Memoriza esto antes de tocar nada.</div>
+
+<!-- ==============================3 ============================== -->
+<h1 class="seccion"><span class="num">3</span>Docker en MantiInmobiliaria: qué hay de verdad en el repo</h1>
+
+<p>En este proyecto Docker se usa para <strong>tres cosas concretas</strong>, no para todo:</p>
+
+<h2>3.1 — La base de datos en local (lo que usas tú cada día)</h2>
+<div class="diagrama">docker compose up -d
+┌──────────────────────────────────────────────────────────┐
+│  servicio: postgres        container_name: manti-postgres │
+│  imagen:   postgres:18-alpine                            │
+│  puerto:   127.0.0.1:5433  ──►  5432 (dentro)            │
+│  volumen:  pgdata ──► /var/lib/postgresql                │
+│  init:     ./docker/postgres-init ──► /docker-entrypoint  │
+│            (sólo PRIMERA vez que se forma el volumen)     │
+│  health:   pg_isready cada 5s → estado "healthy"         │
+└──────────────────────────────────────────────────────────┘
+         ▲                    ▲
+         │ JDBC               │ psql / DBeaver / pgAdmin
+   backend :8080         tú, desde la terminal</div>
+
+<ul>
+  <li><strong>¿Por qué el puerto 5433 y no el 5432?</strong> Porque el equipo tiene un
+  PostgreSQL12 <em>nativo</em> instalado en el5432. El contenedor vive en su propio
+  mundo: dentro "escucha" en5432, pero hacia fuera sólo publica el5433 y sólo en
+  <code>127.0.0.1</code> (no se expone a la red local entera).</li>
+  <li><strong>¿Por qué no está la web en el compose?</strong> En desarrollo, el backend
+  (<code>mvnw spring-boot:run</code>) y el frontend (<code>npm run dev</code>) se ejecutan
+  <em>directos</em> en tu máquina: compilan más rápido y se recargan solos. Docker se
+  reserva para lo "pesado y con estado": la base de datos.</li>
+  <li><strong>¿Y si borro el contenedor?</strong> Los datos siguen (volumen <code>pgdata</code>).
+  Sólo <code>down -v</code> los tira.</li>
+</ul>
+
+<h2>3.2 — La imagen del backend para desplegar (backend/Dockerfile)</h2>
+<p>Para producción el backend se empaqueta en una imagen Docker de dos etapas
+(<em>multi-stage</em>): una primera que <strong>compila</strong> con Maven y una segunda que
+sólo lleva el JRE y el jar. Detalles en la sección6. Esa imagen es la que consume el
+contenedor en Vercel y el flujo de despliegue documentado en <code>.github/DEPLOY.md</code>.</p>
+
+<h2>3.3 — Los "service containers" del CI</h2>
+<p>Cuando GitHub Actions ejecuta la CI, los jobs <code>backend</code> y <code>e2e</code>
+levantan <strong>su propio PostgreSQL en un contenedor efímero</strong> (misma idea, mismo
+compose mental: una imagen <code>postgres:18</code> que vive sólo durante el job). Por eso
+la CI puede correr las migraciones y los tests sin tocar tu base de datos local.</p>
+
+<div class="tip caixa"><span class="tit">💡 Regla mental</span>
+<b>Local = tú decides; CI = se levanta y se tiran solos; prod = imagen inmutable.</b>
+El mismo concepto (imagen → contenedor) en tres contextos distintos.</div>
+
+<!-- ==============================4 ============================== -->
+<h1 class="seccion"><span class="num">4</span>Tu primer día con Docker (práctica guiada)</h1>
+
+<div class="nota caixa"><span class="tit">📝 Prerrequisito</span>
+Docker Desktop debe estar corriendo (icono en la bandeja). Si dice "engine not running",
+ábrelo y espera a que diga <b>Engine running</b>. Todo lo demás se ejecuta desde la raíz
+del repo <code>C:\web2026\MantiInmobiliaria</code>.</div>
+
+<h3>Paso1 — Levanta la base de datos</h3>
+<pre><span class="p">&gt;</span> docker compose up -d
+[+] Running 2/2
+ ✔ Container manti-postgres  Started
+
+<span class="p">&gt;</span> docker compose ps
+NAME             IMAGE                 STATUS
+manti-postgres   postgres:18-alpine    <span class="c">Up (healthy)</span></pre>
+<p><code>-d</code> = <em>detached</em>: se queda corriendo sin imprimir streams en tu ventana.
+<strong>STATUS debe decir <code>healthy</code></strong> (tarda ~5-10 s: el healthcheck necesita
+una oportunidad). Si dice <code>unhealthy</code>, mira el paso2.</p>
+
+<h3>Paso2 — Mira qué hace por dentro (logs)</h3>
+<pre><span class="p">&gt;</span> docker compose logs -f postgres
+<span class="c">... database system is ready to accept connections   ← ya está listo</span>
+<span class="c">... [Ctrl+C] para salir del seguimiento (el contenedor sigue vivo)</span></pre>
+
+<h3>Paso3 — Entra a la base de datos (exec)</h3>
+<pre><span class="p">&gt;</span> docker compose exec postgres psql -U manti -d manti
+psql (18.x)
+manti=&gt; \dt                <span class="c">-- lista las tablas</span>
+manti=&gt; SELECT count(*) FROM inmuebles;   <span class="c">--35 con el seed</span>
+manti=&gt; \q                <span class="c">-- sales</span></pre>
+<p><code>exec</code> = "ejecuta un comando <strong>dentro</strong> del contenedor". Es como SSH
+a una máquina que no existe fuera de ahí.</p>
+
+<h3>Paso4 — Para y reanuda (tus datos NO se tocan)</h3>
+<pre><span class="p">&gt;</span> docker compose stop      <span class="c"># para el contenedor</span>
+<span class="p">&gt;</span> docker compose start      <span class="c"># lo arranca otra vez: los datos siguen</span></pre>
+
+<h3>Paso5 — Saca el contenedor (tus datos SIGUEN)</h3>
+<pre><span class="p">&gt;</span> docker compose down
+[+] Running2/2 ✔ Removed manti-postgres ✔ Removed network_manti_default
+
+<span class="p">&gt;</span> docker compose up -d     <span class="c"># lo levantas: la BD está EXACTAMENTE como la dejaste</span></pre>
+
+<div class="peligro caixa"><span class="tit">⚠️ Paso6 — SOLO si quieres empezar de cero</span>
+<pre style="margin:6px 0">docker compose down -v      <span class="c"># BORRA el volumen pgdata = pierdes la BD local</span></pre>
+Tras esto, la próxima vez que arranques el backend, <strong>Flyway recrea el esquema
+desde cero</strong> (migraciones + seeds del perfil dev). Útil si rompiste algo; catastrófico
+si tenías datos que querías. <b>Nunca lo ejecutes "para probar".</b></div>
+
+<!-- ==============================5 ============================== -->
+<h1 class="seccion"><span class="num">5</span>Anatomía del docker-compose.yml del proyecto</h1>
+
+<p>El fichero completo está en la raíz del repo; aquí va anotado lo esencial:</p>
+
+<pre><span class="c"># ¿QUIÉN corre? Un servicio = un contenedor definido en este YAML</span>
+services:
+  postgres:
+    image: postgres:18-alpine        <span class="c"># imagen oficial, variante mínima (alpine)</span>
+    container_name: manti-postgres   <span class="c"># nombre fijo: facilita exec/logs</span>
+    restart: unless-stopped          <span class="c"># si lo reinicia el PC, vuelve solo</span>
+
+    <span class="c"># Ajustes del SERVIDOR de Postgres (se pasan como "postgres -c clave=valor")</span>
+    command: [postgres, -c, shared_preload_libraries=pg_stat_statements, ...]
+
+    environment:                    <span class="c"># credenciales de la PRIMERA creación</span>
+      POSTGRES_DB: manti
+      POSTGRES_USER: manti
+      POSTGRES_PASSWORD: manti_dev
+
+    ports:
+      - "127.0.0.1:5433:5432"       <span class="c"># host:contenedor — SÓLO en tu máquina</span>
+
+    volumes:
+      - pgdata:/var/lib/postgresql   <span class="c"># VOLUMEN NOMBRADO: los datos viven aquí</span>
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+                                      <span class="c"># BIND MOUNT: tus ficheros dentro, de solo lectura;
+                                      # initdb los ejecuta SÓLO la primera vez</span>
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U manti -d manti"]
+      interval: 5s                   <span class="c"># cada5s preguntas "¿estás vivo?"</span>
+      timeout: 3s
+      retries: 10                    <span class="c">#10 fallos seguidos → unhealthy</span>
+
+volumes:
+  pgdata:                            <span class="c"># hay que DECLARARLO aquí para usarlo arriba</span></pre>
+
+<h2>Las tres claves que debes poder explicar</h2>
+<table>
+  <tr><th>Clave</th><th>Qué hace</th><th>Por qué está así aquí</th></tr>
+  <tr><td class="cmd">ports</td><td>Publica un puerto del contenedor hacia el host</td><td>Sólo <code>127.0.0.1</code>: la BD no se expone a la red; el5433 evita el choque con el PG nativo del5432</td></tr>
+  <tr><td class="cmd">volumes</td><td>Monta datos persistentes (o ficheros del host) dentro del contenedor</td><td><code>pgdata</code> = despensa; el initdb = ficheros de arranque de solo lectura</td></tr>
+  <tr><td class="cmd">healthcheck</td><td>El sistema comprueba que el servicio está <em>realmente</em> útil, no sólo que el proceso vive</td><td>Útil para <code>depends_on: condition: service_healthy</code> y para ver <code>healthy</code> en <code>ps</code></td></tr>
+</table>
+
+<!-- ==============================6 ============================== -->
+<h1 class="seccion"><span class="num">6</span>El Dockerfile del backend: construcción por capas</h1>
+
+<p>Un <code>Dockerfile</code> es la receta para <strong>construir una imagen</strong>. El de
+<code>backend/Dockerfile</code> es un ejemplo profesional de manual:</p>
+
+<pre><span class="c"># ETAPA1 — compilar (existe para no llevar Maven a producción)</span>
+FROM maven:3.9-eclipse-temurin-25 AS builder
+COPY pom.xml mvnw ./                  <span class="c">#1º el POM...</span>
+RUN ./mvnw dependency:go-offline      <span class="c"># ...y las dependencias: CAPA CACHÉADA</span>
+COPY src ./src                        <span class="c">#2º después TU código</span>
+RUN ./mvnw -B -ntp -q -Pprod package -DskipTests
+
+<span class="c"># ETAPA2 — ejecutar (sólo lo mínimo)</span>
+FROM eclipse-temurin:25-jre-alpine AS runtime
+RUN adduser -S app ... && apk add socat   <span class="c"># usuario NO-root + relay</span>
+COPY --from=builder /build/target/*.jar app.jar
+HEALTHCHECK ... wget http://127.0.0.1:8081/actuator/health
+ENTRYPOINT [... java -jar app.jar ...]</pre>
+
+<div class="tip caixa"><span class="tit">💡 El truco de la caché de capas (aparece en entrevistas)</span>
+Docker guarda cada instrucción del Dockerfile como una <b>capa</b>. Si una capa no cambia,
+se reutiliza la anterior. Por eso aquí se copia <b>primero <code>pom.xml</code></b> y sólo
+después <code>src/</code>: cambiar una línea de código NO obliga a volver a descargar todas
+las dependencias (3-4 min → segundos).</div>
+
+<div class="nota caixa"><span class="tit">📝 Por qué el build va con <code>-Pprod</code> (issues #23 y #12)</span>
+El perfil Maven <code>prod</code> excluye del artefacto los <b><code>db/dev/**</code></b>
+(los seeds de ejemplo — <code>R01</code>, <code>R__</code>, <code>V900</code>, <code>V901</code>,
+<code>V902</code> — con datos de prueba y el admin local). <b>Sin <code>-Pprod</code> ese
+directorio SÍ viaja en el fat jar</b>, y por eso el build por defecto lo empaqueta: el job
+<code>e2e</code> de CI arranca ese jar con el perfil Spring <code>dev</code> y necesita los seeds.
+<b><code>spring-boot-devtools</code> es otro caso: lo excluye SIEMPRE el <code>pom.xml</code>
+(<code>excludeDevtools=true</code>), con o sin perfil</b> — sólo queda en el classpath local
+para que <code>spring-boot:run</code> conserve la recarga en caliente. El <code>grep</code> del
+gate del CI es la red de seguridad que comprueba las DOS cosas tras construir:
+<code>jar tf target/*.jar | grep -E 'db/dev|devtools'</code> debe salir vacío.</div>
+
+<div class="nota caixa"><span class="tit">📝 Caso especial de este repo: el relay socat</span>
+Vercel exige que algo acepte conexiones en ~28 segundos, pero Spring Boot tarda más en
+arrancar. El Dockerfile resuelve eso con <code>socat</code>: acepta las conexiones al
+instante y las <b>retiene</b> hasta que Java está listo. Es un detalle de despliegue, no
+de Docker básico — pero explica por qué el ENTRYPOINT parece tan enrevesado.</div>
+
+<p>Para construir la imagen a mano (opcional, tarda unos minutos la primera vez):</p>
+<pre><span class="p">&gt;</span> docker build -t manti-api:local backend/
+<span class="p">&gt;</span> docker images | findstr manti-api</pre>
+
+<!-- ==============================7 ============================== -->
+<h1 class="seccion"><span class="num">7</span>Tabla de comandos esenciales</h1>
+
+<h2>Con Compose (lo que usarás el90 %)</h2>
+<table>
+  <tr><th>Comando</th><th>Qué hace</th></tr>
+  <tr><td class="cmd">docker compose up -d</td><td>Crea y arranca los servicios definidos en el YAML (detached)</td></tr>
+  <tr><td class="cmd">docker compose ps</td><td>Estado de los servicios (¿healthy?)</td></tr>
+  <tr><td class="cmd">docker compose logs -f &lt;servicio&gt;</td><td>Sigue los logs en vivo (Ctrl+C sale del seguimiento, no para nada)</td></tr>
+  <tr><td class="cmd">docker compose stop / start</td><td>Para / arranca SIN borrar los contenedores</td></tr>
+  <tr><td class="cmd">docker compose restart</td><td>Reinicia (equivalente a stop+start)</td></tr>
+  <tr><td class="cmd">docker compose down</td><td>Borra contenedores y red. <b>Los volúmenes se quedan</b></td></tr>
+  <tr><td class="cmd">docker compose down -v</td><td><b>⚠️ Borra también los volúmenes = pierdes la BD</b></td></tr>
+  <tr><td class="cmd">docker compose exec postgres psql -U manti -d manti</td><td>PSQL dentro del contenedor</td></tr>
+  <tr><td class="cmd">docker compose pull</td><td>Descarga versiones nuevas de las imágenes</td></tr>
+  <tr><td class="cmd">docker compose up -d --build</td><td>Reconstruye las imágenes propias antes de arrancar</td></tr>
+</table>
+
+<h2>Sin Compose (aunque uses pocos)</h2>
+<table>
+  <tr><th>Comando</th><th>Qué hace</th></tr>
+  <tr><td class="cmd">docker ps -a</td><td>Todos los contenedores (también los parados)</td></tr>
+  <tr><td class="cmd">docker images</td><td>Imágenes descargadas/construidas</td></tr>
+  <tr><td class="cmd">docker stats</td><td>CPU/RAM en vivo de cada contenedor</td></tr>
+  <tr><td class="cmd">docker logs &lt;id&gt;</td><td>Logs de un contenedor suelto</td></tr>
+  <tr><td class="cmd">docker system df</td><td>Cuánto espacio ocupan imágenes, contenedores y volúmenes</td></tr>
+</table>
+
+<div class="peligro caixa"><span class="tit">⚠️ Comandos destructivos — memorízalos antes de usarlos</span>
+<table style="margin:4px 0">
+  <tr><td class="cmd">docker compose down -v</td><td>Borra volúmenes del proyecto (¡adiós BD local!)</td></tr>
+  <tr><td class="cmd">docker system prune</td><td>Borra contenedores/imagenes/redes <em>sin uso</em></td></tr>
+  <tr><td class="cmd">docker system prune -a</td><td>Como el anterior + imágenes sin etiqueta (tendrás que volver a bajar)</td></tr>
+  <tr><td class="cmd">docker volume rm &lt;nombre&gt;</td><td>Borra un volumen concreto</td></tr>
+</table>
+<b>Si no estás seguro de lo que borra, no lo ejecutes.</b> Ante la duda: <code>docker system df</code> primero.</div>
+
+<!-- ==============================8 ============================== -->
+<h1 class="seccion"><span class="num">8</span>Volumenes: dónde viven tus datos</h1>
+
+<p>El sistema de ficheros de un contenedor es <strong>efímero</strong>: si borras el
+contenedor, desaparece todo lo que hubiera dentro. Los <strong>volumenes</strong> son áreas
+de almacenamiento gestionadas por Docker que se <em>montan</em> en el contenedor y le
+sobreviven.</p>
+
+<table>
+  <tr><th>Tipo</th><th>Sintaxis aquí</th><th>Para qué</th></tr>
+  <tr>
+    <td><b>Volumen nombrado</b></td>
+    <td class="cmd">pgdata:/var/lib/postgresql</td>
+    <td>Datos con vida propia (la BD). Sólo Docker lo gestiona; tú no ves dónde vive en disco</td>
+  </tr>
+  <tr>
+    <td><b>Bind mount</b></td>
+    <td class="cmd">./docker/postgres-init:/docker-entrypoint-initdb.d:ro</td>
+    <td>Tus ficheros del repo DENTRO del contenedor (aquí: scripts de primera puesta en marcha). <code>:ro</code> = de solo lectura</td>
+  </tr>
+</table>
+
+<div class="destacado">
+<b>Experimento mental (hazlo de verdad en el ejercicio5):</b>
+<ol style="margin:4px 0">
+  <li><code>docker compose down</code> → el contenedor desaparece; el volumen <code>pgdata</code> sigue (míralo con <code>docker volume ls</code>).</li>
+  <li><code>docker compose up -d</code> → el contenedor nuevo se <em>monta sobre el MISMO volumen</em>: tus tablas, usuarios y datos están ahí.</li>
+  <li><code>docker compose down -v</code> → el volumen se borra para siempre. Repite el paso2 y verás una BD vacía (la rellena Flyway al arrancar el backend).</li>
+</ol>
+</div>
+
+<!-- ==============================9 ============================== -->
+<h1 class="seccion"><span class="num">9</span>Seguridad y buenas prácticas aplicadas al repo</h1>
+
+<ul>
+  <li><b>Los secretos no entran en la imagen.</b> Credenciales y tokens van por variables de
+  entorno (fichero <code>.env</code> en gitignored o variables del hosting). El YAML de compose
+  sólo lleva las credenciales locales de desarrollo (<code>manti_dev</code>, que es eso: local).</li>
+  <li><b>Imágenes de fuentes oficiales</b> y con tag explícito (<code>postgres:18-alpine</code>,
+  nunca <code>latest</code>): reproducibilidad + no te llevas una versión sorpresa.</li>
+  <li><b>Usuario sin privilegios</b> en el runtime del backend (<code>USER app</code>): si
+  alguien logra ejecutar código dentro del contenedor, no es root.</li>
+  <li><b>Puertos sólo en localhost</b> (<code>127.0.0.1:5433:5432</code>): tu BD de desarrollo
+  no es accesible desde la red de casa/oficina.</li>
+  <li><b>.dockerignore</b>: evita copiar <code>target/</code>, <code>.git</code> o datos al
+  construir la imagen (más rápida y sin fugas accidentales).</li>
+  <li><b>Multi-stage build</b>: la imagen final no lleva Maven ni los fuentes — sólo el JRE
+  y el jar. Menos superficie para vulnerabilidades, imagen más pequeña.</li>
+</ul>
+
+<!-- ==============================10 ============================== -->
+<h1 class="seccion"><span class="num">10</span>Averías típicas y cómo salir de ellas</h1>
+
+<table>
+  <tr><th>Síntoma</th><th>Causa probable</th><th>Solución</th></tr>
+  <tr>
+    <td><code>docker: error during connect… Docker Desktop is not running</code></td>
+    <td>Docker Desktop apagado (o el equipo acababa de arrancar)</td>
+    <td>Abre Docker Desktop y espera a <b>Engine running</b></td>
+  </tr>
+  <tr>
+    <td><code>port is already allocated / address already in use</code></td>
+    <td>Algo más usa el puerto (¿un PostgreSQL nativo en5432? ¿otro compose?)</td>
+    <td><code>docker compose ps</code> para ver quién lo tiene; cambia el puerto publicado si hace falta</td>
+  </tr>
+  <tr>
+    <td>El servicio queda <code>unhealthy</code></td>
+    <td>El healthcheck falla seguido</td>
+    <td><code>docker compose logs postgres</code> → busca el error real en los logs</td>
+  </tr>
+  <tr>
+    <td>El backend no arranca: <code>Connection refused…5433</code></td>
+    <td>El contenedor no está corriendo (¿<code>down</code> sin <code>up</code>?)</td>
+    <td><code>docker compose up -d</code> y comprueba <code>ps</code></td>
+  </tr>
+  <tr>
+    <td>"Migrations did not follow the filename convention" / checksum</td>
+    <td>El historial de Flyway no concuerda con los ficheros (trabajo en ramas)</td>
+    <td>Reparar el historial o recrear la BD dev con <code>down -v</code> + arranque del backend</td>
+  </tr>
+  <tr>
+    <td>Tras <code>down -v</code> "está todo vacío"</td>
+    <td>Es el comportamiento esperado: borraste el volumen</td>
+    <td>Arranca el backend (perfil dev): Flyway recrea esquema + seeds</td>
+  </tr>
+  <tr>
+    <td><code>permission denied</code> montando volúmenes (Windows)</td>
+    <td>Compartición de discos de Docker Desktop mal configurada</td>
+    <td>Docker Desktop → Settings → Resources → File sharing habilitado</td>
+  </tr>
+</table>
+
+<div class="nota caixa"><span class="tit">📝 Nota de Windows</span>
+Se usan indistintamente <code>docker compose</code> (versión nueva, integrada) y a veces
+verás <code>docker-compose</code> (con guion, legado). En este repo: <b><code>docker compose</code></b>.
+Si un comando "no se reconoce", comprueba que Docker Desktop esté abierto antes que nada.</div>
+
+<!-- ==============================11 ============================== -->
+<h1 class="seccion"><span class="num">11</span>Ejercicios de estudio (checklist)</h1>
+
+<p>Ve de arriba abajo. Cada ejercicio dice cómo verificar que lo has hecho bien.</p>
+
+<div class="ejercicio">
+  <span class="n">1</span><span class="tit">Arranca y observa</span>
+  <p><code>docker compose up -d</code> y después <code>docker compose ps</code>.</p>
+  <p class="verif">✔ Verificación: el estado es <code>healthy</code> en menos de30 s.</p>
+</div>
+
+<div class="ejercicio">
+  <span class="n">2</span><span class="tit">Lee los logs y busca el mensaje clave</span>
+  <p><code>docker compose logs postgres | findstr "ready"</code></p>
+  <p class="verif">✔ Verificación: aparece <em>"database system is ready to accept connections"</em>.</p>
+</div>
+
+<div class="ejercicio">
+  <span class="n">3</span><span class="tit">Entra a la BD y mira tus datos</span>
+  <p><code>docker compose exec postgres psql -U manti -d manti -c "\dt"</code> y después
+  <code>-c "SELECT count(*) FROM inmuebles;"</code>.</p>
+  <p class="verif">✔ Verificación: ves las tablas (inmuebles, usuarios…) y35 filas.</p>
+</div>
+
+<div class="ejercicio">
+  <span class="n">4</span><span class="tit">Para y reanuda: los datos resisten</span>
+  <p><code>docker compose stop</code> → comprueba con <code>ps</code> que está parado →
+  <code>docker compose start</code> → repite el ejercicio3.</p>
+  <p class="verif">✔ Verificación: mismas tablas y misma cuenta. Nada se perdió.</p>
+</div>
+
+<div class="ejercicio">
+  <span class="n">5</span><span class="tit">Down sin -v: también resisten</span>
+  <p><code>docker compose down</code> (contenedor fuera) → <code>docker volume ls</code>
+  (el volumen <code>pgdata</code> sigue) → <code>docker compose up -d</code> → repite el3.</p>
+  <p class="verif">✔ Verificación: los datos siguen ahí. Este es el comando del día a día.</p>
+</div>
+
+<div class="ejercicio">
+  <span class="n">6</span><span class="tit">⚠️ El experimento destructivo (sólo con datos prescindibles)</span>
+  <p><code>docker compose down -v</code> → <code>docker volume ls</code> (ya no está
+  <code>pgdata</code>) → <code>docker compose up -d</code> → <code>ps</code> dice
+  <code>healthy</code> pero la BD está vacía → arranca el backend y vuelve a mirar el3.</p>
+  <p class="verif">✔ Verificación: tras arrancar el backend, Flyway ha recreado el esquema
+  y las35 filas vuelven (el seed del perfil dev). Entiendes ya <b>cuándo</b> usar <code>-v</code>.</p>
+</div>
+
+<div class="ejercicio">
+  <span class="n">7</span><span class="tit">Mira el coste real en CPU/RAM</span>
+  <p><code>docker stats</code> (Ctrl+C para salir) mientras arrancas el backend con
+  <code>scripts\arrancar-local.ps1</code>.</p>
+  <p class="verif">✔ Verificación: puedes ver la RAM del contenedor de Postgres (~30-80 MB en reposo).</p>
+</div>
+
+<div class="ejercicio">
+  <span class="n">8</span><span class="tit">Construye la imagen del backend</span>
+  <p><code>docker build -t manti-api:local backend/</code> y luego
+  <code>docker images | findstr manti</code>.</p>
+  <p class="verif">✔ Verificación: aparece <code>manti-api:local</code>; la2ª vez es
+  mucho más rápido por la caché de capas (sección6).</p>
+</div>
+
+<div class="ejercicio">
+  <span class="n">9</span><span class="tit">Consulta las queries más lentas (observabilidad)</span>
+  <p>Entra con psql (ejercicio3) y ejecuta:</p>
+  <pre style="margin:4px 0">SELECT query, calls, mean_exec_time
+FROM pg_stat_statements
+ORDER BY mean_exec_time * calls DESC LIMIT 5;</pre>
+  <p class="verif">✔ Verificación: sale un ranking de consultas — esto es posible porque
+  el compose carga <code>pg_stat_statements</code> (sección5).</p>
+</div>
+
+<div class="ejercicio">
+  <span class="n">10</span><span class="tit">Rompe algo a propósito</span>
+  <p>Edita el <code>healthcheck</code> del compose a <code>pg_isready -U nadie</code>,
+  <code>docker compose up -d</code> y observa <code>ps</code> a los30 s. Después
+  <code>git checkout docker-compose.yml</code> y <code>up -d</code> de nuevo.</p>
+  <p class="verif">✔ Verificación: pasa a <code>unhealthy</code> — entendés qué mira el
+  healthcheck y cómo se diagnostica con <code>logs</code>.</p>
+</div>
+
+<!-- ==============================12 ============================== -->
+<h1 class="seccion"><span class="num">12</span>Glosario de bolsillo</h1>
+
+<table>
+  <tr><th>Término</th><th>Definición en una línea</th></tr>
+  <tr><td><b>Imagen</b></td><td>Plantilla inmutable (receta) de la que nacen los contenedores</td></tr>
+  <tr><td><b>Tag</b></td><td>Etiqueta de versión de una imagen (<code>:18-alpine</code>); <code>latest</code> es mala práctica</td></tr>
+  <tr><td><b>Contenedor</b></td><td>Instancia en ejecución de una imagen</td></tr>
+  <tr><td><b>Dockerfile</b></td><td>Receta paso a paso para construir una imagen</td></tr>
+  <tr><td><b>Capa (layer)</b></td><td>Cada instrucción del Dockerfile deja una capa cacheable</td></tr>
+  <tr><td><b>Compose</b></td><td>Orquestador: un YAML con todos los servicios del proyecto</td></tr>
+  <tr><td><b>Volumen</b></td><td>Almacenamiento persistente que sobrevive a los contenedores</td></tr>
+  <tr><td><b>Bind mount</b></td><td>Carpeta del host montada dentro del contenedor</td></tr>
+  <tr><td><b>Puerto</b></td><td><code>host:contenedor</code>: puente entre tu máquina y el mundo del contenedor</td></tr>
+  <tr><td><b>Healthcheck</b></td><td>Sonda periódica que decide si el servicio está sano</td></tr>
+  <tr><td><b>Registry</b></td><td>Almacén de imágenes (Docker Hub, GHCR…); este proyecto usa imágenes públicas</td></tr>
+  <tr><td><b>Multi-stage</b></td><td>Dockerfile con varias etapas: compilar en una, ejecutar en otra</td></tr>
+  <tr><td><b>Service container (CI)</b></td><td>Contenedor efímero que GitHub Actions levanta durante un job</td></tr>
+</table>
+
+<!-- ==============================13 ============================== -->
+<h1 class="seccion"><span class="num">13</span>Siguientes pasos</h1>
+
+<ol>
+  <li><b>Consolida</b>: haz los10 ejercicios sin mirar la tabla de la sección7.</li>
+  <li><b>Lee el compose real</b> de nuevo (sección5) — ahora deberías entenderlo entero.</li>
+  <li><b>Mira el pipeline de CI</b> (<code>.github/workflows/ci.yml</code>): busca la sección
+  <code>services:</code> del job <code>e2e</code> — es el mismo concepto de contenedor, aplicado
+  a GitHub Actions.</li>
+  <li><b>Explora la GUI</b>: Docker Desktop muestra contenedores, imágenes, volúmenes y
+  stats con un clic — buena para intuir, pero los comandos son lo que te da el control.</li>
+  <li><b>Documentación oficial</b>: <code>docs.docker.com/get-started</code> (los primeros
+ 6 capítulos cubren lo de esta guía).</li>
+  <li><b>Cuando quieras más</b>: escribir tu propio Dockerfile para la web Next.js,
+  <code>docker buildx</code> (builds multi-arquitectura) y subir imágenes a un registry.</li>
+</ol>
+
+<div class="destacado">
+<b>Resumen de la guía en tres frases:</b> Docker empaqueta el entorno para que funcione igual
+en todas partes; en este proyecto se usa sobre todo para la <b>base de datos</b> (compose +
+volumen <code>pgdata</code>) y para <b>desplegar el backend</b> (multi-stage Dockerfile);
+y la única regla de oro es <b><code>down</code> guarda tus datos, <code>down -v</code> los borra</b>.
+</div>
+
+<p class="footer">Guía generada el13 de diciembre de2026 · MantiInmobiliaria (JorgeMantinan/MantiInmobiliaria)
+· Fuente editable: este mismo HTML (Ábralo en cualquier navegador → Imprimir → Guardar como PDF
+para regenerar el PDF).</p>
+
+</body>
+</html>

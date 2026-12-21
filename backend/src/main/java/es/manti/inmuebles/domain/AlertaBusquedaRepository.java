@@ -20,6 +20,19 @@ public interface AlertaBusquedaRepository {
     long cuantasPorUsuario(Long usuarioId);
 
     /**
+     * Bloqueo advisory de PostgreSQL sobre el TECHO de alertas de ESTE usuario
+     * (issue #98): sin él, dos altas simultáneas leen el mismo conteo y las dos
+     * insertan, superando el máximo. La clave se deriva del id de usuario, así
+     * que sólo se serializan las peticiones de un mismo usuario (cero contención
+     * entre el resto) y el bloqueo se libera solo al terminar la transacción
+     * ({@code pg_advisory_xact_lock}).
+     *
+     * <p>Debe llamarse ANTES de {@link #cuantasPorUsuario} y dentro de la
+     * transacción de alta.</p>
+     */
+    void bloquearLimiteDeUsuario(Long usuarioId);
+
+    /**
      * Menor marca de agua entre las alertas ACTIVAS: vacío si no hay ninguna.
      * Es el CORTE del barrido del job — sólo tiene sentido evaluar si el mayor
      * id de inmuebles la supera (follow-up #98).

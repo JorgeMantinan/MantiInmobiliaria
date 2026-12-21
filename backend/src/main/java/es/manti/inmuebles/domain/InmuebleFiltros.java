@@ -1,6 +1,7 @@
 package es.manti.inmuebles.domain;
 
 import java.math.BigDecimal;
+import java.util.Locale;
 
 /**
  * Filtros del listado público. Todos opcionales.
@@ -21,14 +22,18 @@ import java.math.BigDecimal;
  * ({@code columna = null}): eso evaluaría a {@code NULL} y excluiría filas por
  * accidente.</p>
  *
- * @param municipioPatron patrón ya construido (y ya en minúsculas) para
- *                        {@code LOWER(municipio) LIKE ?} con comodines
- *                        escapados ({@code %foo%}), o null si no se filtra
+ * @param municipio valor del filtro: se recorta y pasa a minúsculas en el
+ *                  constructor compacto para que el record sea una CLAVE DE
+ *                  CACHÉ estable ({@code "Gijón"}, {@code " gijón "} y
+ *                  {@code "GIJÓN"} son el mismo filtro); null o en blanco =
+ *                  sin filtrar. El patrón LIKE (comodines, escape y
+ *                  minúsculas) se sigue construyendo en infra
+ *                  ({@code PatronMunicipio.de}), no aquí (issue #20)
  */
 public record InmuebleFiltros(
         EstadoInmueble estado,
         TipoInmueble tipo,
-        String municipioPatron,
+        String municipio,
         BigDecimal precioMin,
         BigDecimal precioMax,
         Short habitacionesMin,
@@ -42,10 +47,19 @@ public record InmuebleFiltros(
      * {@code stripTrailingZeros} y se fija {@code scale >= 0} para no mandar
      * notación científica ({@code 1E+5}) al bindeo JDBC. El valor numérico que
      * llega a la query no cambia.
+     *
+     * <p>El municipio se normaliza por el MISMO motivo (revisión PR132):
+     * {@code "Gijón"}, {@code "GIJÓN"} y {@code " gijón "} describen el mismo
+     * filtro, pero {@code String.equals} distingue mayúsculas y espacios y
+     * cada variante tendría su propia entrada en la caché. Sólo cambia la
+     * CLAVE: el patrón LIKE lo sigue construyendo {@code PatronMunicipio.de},
+     * que ya recorta y plega a minúsculas, así que el resultado de la query
+     * es idéntico.</p>
      */
     public InmuebleFiltros {
         precioMin = normalizarPrecio(precioMin);
         precioMax = normalizarPrecio(precioMax);
+        municipio = normalizarMunicipio(municipio);
     }
 
     private static BigDecimal normalizarPrecio(BigDecimal precio) {
@@ -54,5 +68,14 @@ public record InmuebleFiltros(
         }
         BigDecimal sinCeros = precio.stripTrailingZeros();
         return sinCeros.scale() < 0 ? sinCeros.setScale(0) : sinCeros;
+    }
+
+    /** Recorta, pliega a minúsculas (Locale.ROOT: nada de reglas turcas) y vacío → null. */
+    private static String normalizarMunicipio(String municipio) {
+        if (municipio == null) {
+            return null;
+        }
+        String recortado = municipio.trim();
+        return recortado.isEmpty() ? null : recortado.toLowerCase(Locale.ROOT);
     }
 }

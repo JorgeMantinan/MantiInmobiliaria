@@ -136,11 +136,55 @@ class OutboxSolicitudTest {
         assertThat(cuerpo).contains("fontanero").contains("it-sol-");
     }
 
+    @Test
+    void crear_lasFilasDelOutboxGuardanLaIpDeOrigen() throws Exception {
+        FixturesProfesionales.profesional(
+                jdbc, "it-pro-ip-" + fijo() + "@example.com", "ACTIVO", "fontanero");
+
+        long solicitud = crearSolicitud("fontanero");
+
+        // MockMvc arranca con remoteAddr 127.0.0.1: la MISMA fuente que usa
+        // el rate limit. La IP alimenta el techo por origen (issue #143).
+        List<String> origenes = jdbc.queryForList(
+                "SELECT DISTINCT origen_ip FROM notificaciones_outbox WHERE solicitud_id = ?",
+                String.class, solicitud);
+        assertThat(origenes).containsExactly("127.0.0.1");
+    }
+
+    @Test
+    void crear_conRemoteAddrQueNoEsIp_guardaNuloElOrigenYElAltaSigueValida() throws Exception {
+        FixturesProfesionales.profesional(
+                jdbc, "it-pro-noip-" + fijo() + "@example.com", "ACTIVO", "fontanero");
+        // Caso 1: basura que NO es una IP (p. ej. remoteAddr de un proxy mal
+        // configurado). Caso 2: cadena >45 chars que rompería el varchar(45).
+        long basura = crearSolicitudConOrigen("no-es-una-ip", "fontanero");
+        long larguima = crearSolicitudConOrigen("9".repeat(60), "fontanero");
+
+        // El alta responde 201 (ya verificado por el helper) y las filas
+        // quedan SIN origen: sólo se limitarán por el tope global.
+        assertThat(origenesDe(basura)).containsExactly((String) null);
+        assertThat(origenesDe(larguima)).containsExactly((String) null);
+    }
+
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
 
+    private List<String> origenesDe(long solicitud) {
+        return jdbc.queryForList(
+                "SELECT DISTINCT origen_ip FROM notificaciones_outbox WHERE solicitud_id = ?",
+                String.class, solicitud);
+    }
+
+    private long crearSolicitudConOrigen(String remoteAddr, String... gremios) throws Exception {
+        return realizarAlta(remoteAddr, gremios);
+    }
+
     private long crearSolicitud(String... gremios) throws Exception {
+        return realizarAlta(null, gremios);
+    }
+
+    private long realizarAlta(String remoteAddr, String... gremios) throws Exception {
         String lista = java.util.Arrays.stream(gremios)
                 .map(gremio -> "\"" + gremio + "\"")
                 .collect(java.util.stream.Collectors.joining(","));
@@ -153,9 +197,16 @@ class OutboxSolicitudTest {
                   "gremios": [%s]
                 }
                 """.formatted(fijo(), lista);
-        String respuesta = mockMvc.perform(post("/api/v1/solicitudes")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpo))
+        var peticion = post("/api/v1/solicitudes")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(cuerpo);
+        if (remoteAddr != null) {
+            peticion = peticion.with(request -> {
+                request.setRemoteAddr(remoteAddr);
+                return request;
+            });
+        }
+        String respuesta = mockMvc.perform(peticion)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.estado").value("NUEVA"))
                 .andReturn().getResponse().getContentAsString();

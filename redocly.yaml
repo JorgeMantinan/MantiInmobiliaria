@@ -1,0 +1,31 @@
+# Configuración del lint de la spec OpenAPI versionada (issue #52).
+#
+# Uso (local y CI, job `openapi-lint` de .github/workflows/ci.yml):
+#   npx --yes @redocly/cli@2.91.0 lint docs/openapi/openapi.yaml
+#
+# `extends: recommended` es la configuración que Redocly aplica por defecto
+# cuando no hay fichero de configuración; aquí se replica y se apagan 3 reglas
+# con warnings CONOCIDOS de esta spec, cada una justificada. Cualquier warning
+# de cualquier otra regla sigue saltando en el lint (y los errores, bloqueando).
+extends:
+  - recommended
+
+rules:
+  # La spec apunta a http://localhost:8080 a propósito: es la URL de
+  # desarrollo que sirve Swagger UI en local (OpenApiConfig.servers). El
+  # dominio de producción (Vercel) no se fija en la spec. Volver a activar
+  # cuando la spec documente el dominio real.
+  # (El id de la regla lleva punto: es como la nombra Redocly.)
+  no-server-example.com: off
+
+  # El repo todavía no tiene archivo LICENSE (decisión de licencia pendiente),
+  # así que `info.license` no puede rellenarse con honestidad. Cuando exista:
+  # quitar este off y añadir la licencia en es.manti.config.OpenApiConfig.
+  info-license: off
+
+  # GET /api/v1/gremios es un catálogo estático, público (permitAll) y sin
+  # parámetros: no hay nada que validar ni auth que pueda fallar → no devuelve
+  # ningún 4xx. Todos los demás endpoints de la spec sí documentan sus 4xx
+  # (si algún día dejan de hacerlo, esta regla ya no los cubre: es el coste de
+  # apagarla aquí, asumido en la review del PR de #52).
+  operation-4xx-response: off

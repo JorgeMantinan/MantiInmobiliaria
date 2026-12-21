@@ -13,6 +13,22 @@ const cabecerasSeguridad = [
 ];
 
 const nextConfig: NextConfig = {
+  /**
+   * Desactiva el streaming de metadata (issue #34): `generateMetadata` se
+   * resuelve ANTES de abrir la respuesta, así que su `notFound()` fija un
+   * 404 real. Con metadata en streaming Next envía un 200 primero y el 404
+   * queda como soft-200 con `noindex`. Coste: el TTFB espera a la metadata
+   * (en la ficha eso incluye el fetch al backend, que la página necesita
+   * igualmente).
+   *
+   * Lo mismo aplica a un `loading.tsx` de segmento en `/inmuebles`: su
+   * fallback arranca el streaming antes de que corra `generateMetadata` y
+   * rompe el 404 (verificado con `curl` en local: 200 con los dos
+   * `loading.tsx`, 404 sin ellos). Los esqueletos viven ahora en un
+   * `<Suspense>` DENTRO de cada página, que sólo se monta ya resuelta la
+   * metadata. Fijado por `e2e/seo.spec.ts`.
+   */
+  htmlLimitedBots: /.*/,
   async headers() {
     return [
       {

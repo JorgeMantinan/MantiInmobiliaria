@@ -44,11 +44,16 @@ public class OpenApiConfig {
      * la spec no menciona {@code errors} y el gate de documentación miente.
      *
      * <p>{@code message} es obligatorio en todo error; {@code field} es
-     * opcional porque la validación de parámetros de método
-     * ({@code HandlerMethodValidationException}) sólo puede reportar el mensaje.
-     * El esquema se enriquece post-generación, sin tocar las anotaciones de los
-     * controllers.</p>
+     * opcional: la validación de parámetros de método lo llena cuando llega
+     * como {@code ConstraintViolationException} (Bean Validation conoce el
+     * nombre del parámetro), pero el {@code HandlerMethodValidationException}
+     * de Spring sólo puede reportar el mensaje. El esquema se enriquece
+     * post-generación, sin tocar las anotaciones de los controllers.</p>
      */
+    // getSchemas() de Swagger devuelve valores crudos: se suprime aquí para no
+    // propagar el tipo raw a todo el customizer (los dos únicos usos son este
+    // fichero).
+    @SuppressWarnings("rawtypes")
     @Bean
     OpenApiCustomizer problemDetailConErrores() {
         return openApi -> {

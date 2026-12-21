@@ -3,7 +3,7 @@
 import type { FormEvent } from 'react';
 import { Boton } from '@/components/ui/boton';
 import { CLASE_CAMPO } from '@/features/inmuebles/components/campo-filtro';
-import type { FiltrosAdmin } from '../hooks/use-inmuebles-admin';
+import type { FiltrosAdmin } from '../types';
 
 const CLASE_PESTANA =
   'rounded-md border px-3 py-1.5 text-sm transition-colors outline-none focus:ring-2 focus:ring-acento-nogal';
@@ -62,9 +62,10 @@ type FiltrosAdminInmueblesProps = Readonly<{
 }>;
 
 /**
- * Buscador de municipio + filtro de destacados del backoffice. Presentacional
- * puro: los valores salen de los filtros vigentes y el submit hace merge con
- * el estado actual (que el form no edita) antes de navegar.
+ * Buscador de municipio + filtro de destacados + inclusión de borrados del
+ * backoffice. Presentacional puro: los valores salen de los filtros vigentes y
+ * el submit hace merge con el estado actual (que el form no edita) antes de
+ * navegar.
  */
 export function FiltrosAdminInmuebles({
   filtros,
@@ -81,12 +82,13 @@ export function FiltrosAdminInmuebles({
       estado: filtros.estado,
       municipio: municipio === '' ? undefined : municipio,
       destacado: destacado ? true : undefined,
+      incluyeEliminados: datos.get('incluyeEliminados') === 'on' ? true : undefined,
     });
   }
 
   return (
     <form
-      aria-label="Buscar por municipio y destacado"
+      aria-label="Filtrar el listado de inmuebles"
       onSubmit={enviar}
       className="mt-4 flex flex-wrap items-end gap-3 rounded-lg border border-borde bg-superficie p-4"
     >
@@ -117,6 +119,18 @@ export function FiltrosAdminInmuebles({
         />
         <label htmlFor="admin-destacado" className="text-sm font-medium text-texto">
           Sólo destacados
+        </label>
+      </div>
+      <div className="flex items-center gap-2 pb-2">
+        <input
+          id="admin-incluye-eliminados"
+          name="incluyeEliminados"
+          type="checkbox"
+          defaultChecked={filtros.incluyeEliminados === true}
+          className="size-4 accent-acento-nogal"
+        />
+        <label htmlFor="admin-incluye-eliminados" className="text-sm font-medium text-texto">
+          Incluir eliminados
         </label>
       </div>
       <div className="flex gap-2">

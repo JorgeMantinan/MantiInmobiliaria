@@ -63,6 +63,17 @@ spring:
     scheduling:
       pool:
         size: ${SCHEDULING_POOL_SIZE:2}
+  # ---------------------------------------------------------------------------
+  # issue #18 — upload de la galería multimedia: el tope del CONTENEDOR
+  # acompaña al del filtro (512 MB de archivo + holgura para los límites del
+  # propio multipart). Sólo afecta a multipart/form-data; el resto de la API
+  # sigue cortado a 256 KiB por BodySizeLimitFilter, que sólo mide con 512 MB
+  # la ruta concreta de upload.
+  # ---------------------------------------------------------------------------
+  servlet:
+    multipart:
+      max-file-size: 512MB
+      max-request-size: 513MB
   security:
     oauth2:
       client:
@@ -129,6 +140,11 @@ auth:
     secret: ${JWT_SECRET}                    # HS256, mínimo 32 caracteres
     access-token-ttl: 15m
     refresh-token-ttl: 7d
+    # issue #16 — ventana de gracia de la rotación: si dos pestañas refrescan
+    # casi a la vez, la segunda presenta el token recién rotado y, dentro de
+    # este margen con la sesión viva, se acepta sin revocar la familia (0 la
+    # desactiva; tope 60 s, validado al arrancar).
+    refresh-grace-window: ${AUTH_REFRESH_GRACE_WINDOW:15s}
   cookie:
     name: refresh_token
     path: /api/v1/auth
@@ -290,6 +306,18 @@ manti:
     # activarlo con NOTIFICACIONES_ENABLED=true. Es independiente de si el
     # planificador está encendido (manti.scheduling.enabled).
     enabled: ${NOTIFICACIONES_ENABLED:false}
+    # issue #44 — tope GLOBAL de envíos por hora (circuit breaker): el outbox
+    # amplifica (solicitudes × profesionales) y sin tope el proveedor corta el
+    # canal con 429. El despachador corta al llegar a él, alerta con un
+    # log.error y deja las filas restantes PENDIENTES (no se pierden). Cuenta
+    # envíos REALES de la última hora (enviado_en), así que sobrevive a
+    # reinicios. Validado al arrancar: >= 1.
+    tope-por-hora: ${NOTIF_ENVIOS_POR_HORA:500}
+    # issue #143 — techo de envíos por HORA e IP ORIGEN: reparte el cupo
+    # global para que unas pocas IPs con solicitudes legítimas no lo
+    # consuman todo y retrasingan a los demás (las filas sin IP —alertas—
+    # sólo se limitan por tope-por-hora). Validado al arrancar: >= 1.
+    tope-por-origen: ${NOTIF_ENVIOS_POR_ORIGEN:100}
     telegram:
       bot-token: ${TELEGRAM_BOT_TOKEN:}
       chat-id: ${TELEGRAM_CHAT_ID:}
@@ -297,3 +325,15 @@ manti:
       api-key: ${BREVO_API_KEY:}
       from-email: ${NOTIF_EMAIL_FROM:no-reply@manti.dev}
       from-name: MantiInmobiliaria
+  # ---------------------------------------------------------------------------
+  # issue #18 — GALERÍA MULTIMEDIA de inmuebles (upload del backoffice).
+  #   * directorio: dónde escribe los archivos subidos, RELATIVO al cwd del
+  #     backend; por defecto ../frontend/public/media para que Next los sirva
+  #     bajo /media/inmuebles/<id>/<nombre>. Tunneable con MANTIMEDIA_DIR.
+  #   * max-bytes: tope de un archivo subido (512 MB: un vídeo de tour). Es el
+  #     MISMO límite que BodySizeLimitFilter aplica a la ruta de upload, así
+  #     que existe una sola fuente de verdad. Tunneable con MANTIMEDIA_MAX_BYTES.
+  # ---------------------------------------------------------------------------
+  media:
+    directorio: ${MANTIMEDIA_DIR:../frontend/public/media}
+    max-bytes: ${MANTIMEDIA_MAX_BYTES:536870912}

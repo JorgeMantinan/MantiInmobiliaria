@@ -1,5 +1,11 @@
-/** Esqueleto de la ficha mientras Next monta el segmento. */
-export default function CargandoFicha() {
+/**
+ * Esqueleto de la ficha mientras el servidor resuelve la primera carga.
+ *
+ * Va como `fallback` de un `<Suspense>` DENTRO de la página (no como
+ * `loading.tsx` de segmento): el shell flushea al instante y el 404 de
+ * `generateMetadata` sigue llegando antes de que arranque el streaming.
+ */
+export function EsqueletoFicha() {
   return (
     <div role="status" className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6">
       <span className="sr-only">Cargando el inmueble…</span>

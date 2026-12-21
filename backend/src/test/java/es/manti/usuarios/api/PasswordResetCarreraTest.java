@@ -25,13 +25,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Carrera de la relectura en {@code solicitar} (Bajo de la revisión del
- * PR #64): la cuenta se borra entre la lectura inicial y la relectura en
- * transacción. Sin el catch sería un 404 (oráculo de status que revela la
- * carrera); con él, se aborta sin enviar y el 202 sigue siendo el mismo.
+ * PR #64, issue #66): la cuenta se borra entre la lectura inicial y la
+ * relectura en transacción. Sin el catch sería un 404 (oráculo de status que
+ * revela la carrera); con él, se aborta sin enviar y el 202 sigue siendo el
+ * mismo.
  *
  * <p>Se fuerza la carrera con un spy de {@link UsuarioRepository}: el registro
- * y la lectura por email funcionan normal, pero {@code findById} devuelve
- * vacío — exactamente el estado tras un DELETE concurrente.</p>
+ * y la lectura por email funcionan normal, pero la relectura CON BLOQUEO de
+ * la transacción ({@code buscarConBloqueoPorId}, issue #66) devuelve vacío —
+ * exactamente el estado tras un DELETE concurrente.</p>
  */
 @SpringBootTest(properties = "manti.notificaciones.enabled=true")
 @AutoConfigureMockMvc
@@ -66,8 +68,8 @@ class PasswordResetCarreraTest {
                                 """.formatted(email)))
                 .andExpect(status().isCreated());
 
-        // A partir de aquí la relectura por id "no encuentra" la cuenta.
-        doReturn(Optional.empty()).when(usuarios).findById(any());
+        // A partir de aquí la relectura por id (con bloqueo) "no encuentra" la cuenta.
+        doReturn(Optional.empty()).when(usuarios).buscarConBloqueoPorId(any());
 
         mockMvc.perform(post("/api/v1/auth/password/forgot")
                         .contentType(MediaType.APPLICATION_JSON)

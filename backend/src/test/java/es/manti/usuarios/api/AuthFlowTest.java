@@ -15,6 +15,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -94,7 +95,11 @@ class AuthFlowTest {
         assertThat(refrescada.refreshCookie().getValue())
                 .isNotEqualTo(registro.refreshCookie().getValue());
 
-        // 5) Reutilizar el refresh ya rotado → 401 (rotación + detección de reuso)
+        // 5) Reutilizar el refresh ya rotado → 401 (rotación + detección de reuso).
+        //    La ventana de gracia (issue #16) perdonaría un reuso INSTANTÁNEO
+        //    de una rotación reciente, así que se envejece la rotación para
+        //    ejercitar el reuso "de verdad" (fuera de ventana).
+        envejecerRotaciones(email);
         mockMvc.perform(post("/api/v1/auth/refresh")
                         .cookie(registro.refreshCookie())
                         .header(CABECERA_CSRF, "XMLHttpRequest"))
@@ -162,6 +167,12 @@ class AuthFlowTest {
                 .andExpect(status().isOk())
                 .andReturn());
 
+        // Fuera de la ventana de gracia (issue #16): un reuso INSTANTÁNEO de
+        // una rotación reciente se perdona a propósito (dos pestañas); aquí se
+        // envejece la rotación para ejercitar el reuso malicioso de verdad,
+        // que sigue revocando la familia completa.
+        envejecerRotaciones(email);
+
         // Reuso del refresh antiguo: 401 y, además, revoca TODA la familia
         // (la revocación debe persistir aunque la transacción haga rollback)
         mockMvc.perform(post("/api/v1/auth/refresh")
@@ -175,6 +186,126 @@ class AuthFlowTest {
                         .cookie(refrescada.refreshCookie())
                         .header(CABECERA_CSRF, "XMLHttpRequest"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    /**
+     * Issue #145 — propagación de {@code family_id}: el sucesor de una
+     * rotación HEREDA la familia del token que cae (registro y refresh
+     * quedan en la misma familia) y un login nuevo abre familia distinta.
+     * Sólo así la ventana de gracia puede separar la segunda pestaña (misma
+     * familia) de un relogin posterior (otra familia).
+     */
+    @Test
+    void refresh_propagaLaFamiliaDelTokenRotado_yLoginNuevoAbreFamiliaNueva() throws Exception {
+        String email = emailNuevo();
+        Sesion registro = registrar(email);
+        assertThat(familiasDe(email))
+                .as("el registro nace con UNA sola familia")
+                .hasSize(1);
+
+        // Rotación A → B: el sucesor debe quedar en la MISMA familia.
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(registro.refreshCookie())
+                        .header(CABECERA_CSRF, "XMLHttpRequest"))
+                .andExpect(status().isOk());
+        assertThat(familiasDe(email))
+                .as("rotar no cambia de familia: A y B comparten family_id")
+                .hasSize(1);
+
+        // Login nuevo (otro dispositivo / relogin): familia NUEVA.
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","password":"%s"}
+                                """.formatted(email, PASSWORD)))
+                .andExpect(status().isOk());
+        assertThat(familiasDe(email))
+                .as("un login NO rotado abre una segunda familia")
+                .hasSize(2);
+    }
+
+    /**
+     * Review de seguridad PR #137 (Bajo): logout y replay del token rotado
+     * DENTRO de la ventana. El logout revoca sólo el token vigente (decisión
+     * de producto, no familiar), así que el token rotado se queda sin
+     * sucesor ACTIVO de su familia: la gracia DENIEGA, el reuso devuelve
+     * 401 y cierra la familia entera.
+     */
+    @Test
+    void logout_replayDelTokenRotadoDentroDeLaVentana_devuelve401() throws Exception {
+        String email = emailNuevo();
+        Sesion registro = registrar(email);
+
+        // A → B (rotación en T0); B queda activa.
+        Sesion refrescada = sesionDesde(mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(registro.refreshCookie())
+                        .header(CABECERA_CSRF, "XMLHttpRequest"))
+                .andExpect(status().isOk())
+                .andReturn());
+
+        // Logout con la sesión vigente: sólo B cae (logout por-dispositivo).
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .cookie(refrescada.refreshCookie())
+                        .header(CABECERA_CSRF, "XMLHttpRequest"))
+                .andExpect(status().isNoContent());
+
+        // Replay de A DENTRO de la ventana: el sucesor de la rotación (B)
+        // murió en el logout → la gracia no aplica, 401.
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(registro.refreshCookie())
+                        .header(CABECERA_CSRF, "XMLHttpRequest"))
+                .andExpect(status().isUnauthorized());
+
+        // El reuso detectado revoca la familia: B ya no sirve tampoco.
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(refrescada.refreshCookie())
+                        .header(CABECERA_CSRF, "XMLHttpRequest"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    /**
+     * Issue #16 — ventana de gracia de la rotación: la segunda pestaña que
+     * presenta el token recién rotado NO debe matar la sesión de la primera.
+     * Las tres comprobaciones juntas distinguen "gracia" de "familia
+     * revocada": si la gracia revocara la familia (o no existiera), el
+     * refresh de la pestaña 1 o el de la pestaña 2 devolverían 401.
+     */
+    @Test
+    void refresh_conTokenYaRotado_enVentanaDeGracia_noRevocaLaSesion() throws Exception {
+        String email = emailNuevo();
+        Sesion registro = registrar(email);
+
+        // 1) La pestaña 1 rota el token original (A → B).
+        Sesion pestana1 = sesionDesde(mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(registro.refreshCookie())
+                        .header(CABECERA_CSRF, "XMLHttpRequest"))
+                .andExpect(status().isOk())
+                .andReturn());
+
+        // 2) La pestaña 2 presenta A, que la pestaña 1 acaba de rotar: la
+        //    ventana de gracia lo perdona y emite una sesión NUEVA (C) sin
+        //    tocar la familia.
+        Sesion pestana2 = sesionDesde(mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(registro.refreshCookie())
+                        .header(CABECERA_CSRF, "XMLHttpRequest"))
+                .andExpect(status().isOk())
+                .andReturn());
+        assertThat(pestana2.refreshCookie().getValue())
+                .as("la pestaña 2 recibe su propia cookie de sesión")
+                .isNotEqualTo(registro.refreshCookie().getValue());
+
+        // 3) La sesión de la pestaña 1 SIGUE VIVA: B rota con normalidad.
+        //    (Si la gracia hubiera revocado la familia, B ya estaría muerto.)
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(pestana1.refreshCookie())
+                        .header(CABECERA_CSRF, "XMLHttpRequest"))
+                .andExpect(status().isOk());
+
+        // 4) Y la de la pestaña 2 también: C rota con normalidad.
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(pestana2.refreshCookie())
+                        .header(CABECERA_CSRF, "XMLHttpRequest"))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -321,6 +452,25 @@ class AuthFlowTest {
     // ------------------------------------------------------------------
 
     private record Sesion(String accessToken, Cookie refreshCookie) {
+    }
+
+    /**
+     * Envejece las rotaciones del usuario 60 s (issue #16): fuera de la
+     * ventana de gracia de 15 s, el reuso del token rotado vuelve a ser
+     * reuso "de verdad" y debe revocar la familia.
+     */
+    private void envejecerRotaciones(String email) {
+        jdbc.update("UPDATE refresh_tokens SET rotated_at = NOW() - INTERVAL '60 seconds' "
+                        + "WHERE rotated_at IS NOT NULL "
+                        + "AND usuario_id = (SELECT id FROM usuarios WHERE email = ?)", email);
+    }
+
+    /** Familias de rotación distintas del usuario (issue #145). */
+    private List<UUID> familiasDe(String email) {
+        return jdbc.queryForList(
+                "SELECT DISTINCT family_id FROM refresh_tokens "
+                        + "WHERE usuario_id = (SELECT id FROM usuarios WHERE email = ?)",
+                UUID.class, email);
     }
 
     private String emailNuevo() {

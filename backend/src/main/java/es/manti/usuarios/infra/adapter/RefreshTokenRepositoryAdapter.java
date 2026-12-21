@@ -7,7 +7,9 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 /** Adaptador JPA del puerto {@link RefreshTokenRepository}. */
 @Repository
@@ -24,6 +26,12 @@ public class RefreshTokenRepositoryAdapter implements RefreshTokenRepository {
     @Override
     public RefreshToken save(RefreshToken refreshToken) {
         return jpaRepository.save(refreshToken);
+    }
+
+    @Override
+    public boolean existeTokenActivoDeFamilia(Long usuarioId, UUID familia, Instant creadoDesde) {
+        return jpaRepository.existsByUsuarioIdAndFamilyIdAndRevokedFalseAndCreatedAtAfter(usuarioId,
+                familia, creadoDesde);
     }
 
     /**

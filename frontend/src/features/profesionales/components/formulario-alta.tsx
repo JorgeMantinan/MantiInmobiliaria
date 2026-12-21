@@ -5,7 +5,6 @@ import type { FormEvent } from 'react';
 import { AVISO_ERROR } from '@/components/ui/avisos';
 import { Boton } from '@/components/ui/boton';
 import { Campo } from '@/components/ui/campo';
-import { esApiError } from '@/lib/api';
 import { registrarProfesional } from '../api';
 import { useGremios } from '../hooks/use-gremios';
 import { MENSAJES, clasificarErrorEnvio } from '../mensajes';
@@ -23,7 +22,8 @@ import type { ErroresAlta } from '../validacion';
 import { Confirmacion } from './confirmacion';
 import { SelectorGremios } from './selector-gremios';
 
-/** Alta de profesional: `POST /api/v1/profesionales/registro` (queda `PENDIENTE`). */
+/** Alta de profesional: `POST /api/v1/profesionales/registro` — 202 idéntico
+ * exista o no el email (queda `PENDIENTE`). */
 export function FormularioAlta() {
   const estado = useGremios();
   const [seleccion, setSeleccion] = useState<readonly string[]>([]);
@@ -71,16 +71,13 @@ export function FormularioAlta() {
         estado.gremios.filter((gremio) => seleccion.includes(gremio.slug)).map((g) => g.nombre),
       );
     } catch (causa) {
-      if (esApiError(causa) && causa.status === 409) {
-        setErrorApi(MENSAJES.emailRepetido);
-      } else {
-        // 400 con `errors[]` ⇒ error EN el campo; los campos desconocidos (y
-        // el resto de fallos) se conservan en el aviso global, que puede
-        // convivir con los de campo.
-        const fallo = clasificarErrorEnvio(causa, CAMPOS_ALTA, MENSAJES.registro);
-        setErrores((prev): ErroresAlta => ({ ...prev, ...fallo.campos }));
-        setErrorApi(fallo.global);
-      }
+      // 400 con `errors[]` ⇒ error EN el campo; los campos desconocidos (y
+      // el resto de fallos: 429, red…) se conservan en el aviso global, que
+      // puede convivir con los de campo. El backend ya no distingue el email
+      // duplicado: un repetido responde 202 idéntico al alta nueva.
+      const fallo = clasificarErrorEnvio(causa, CAMPOS_ALTA, MENSAJES.registro);
+      setErrores((prev): ErroresAlta => ({ ...prev, ...fallo.campos }));
+      setErrorApi(fallo.global);
     } finally {
       setEnviando(false);
     }

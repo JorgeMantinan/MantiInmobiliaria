@@ -44,3 +44,6 @@ next-env.d.ts
 # playwright
 /test-results/
 /playwright-report/
+
+# fotos locales generadas con la IA local (scripts/generar-media-inmuebles.mjs)
+/public/media/

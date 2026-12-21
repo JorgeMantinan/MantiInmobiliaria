@@ -123,6 +123,11 @@ Edición PARCIAL: los campos ausentes no cambian. Los filtros no se editan (para
 |  <<ProblemDetail>>
 
 
+| 429
+| Demasiadas peticiones (rate limit por IP)
+|  <<ProblemDetail>>
+
+
 | 413
 | Cuerpo de la petición superior a 256 KiB (ProblemDetail)
 |  <<ProblemDetail>>
@@ -225,6 +230,11 @@ Alta con los MISMOS filtros que `GET /api/v1/inmuebles`: un rango inválido (pre
 |  <<ProblemDetail>>
 
 
+| 429
+| Demasiadas peticiones (rate limit por IP)
+|  <<ProblemDetail>>
+
+
 | 413
 | Cuerpo de la petición superior a 256 KiB (ProblemDetail)
 |  <<ProblemDetail>>
@@ -320,6 +330,11 @@ Borra la alerta y sus avisos pendientes en cascada. 404 si la alerta no existe o
 
 | 404
 | Alerta inexistente o de otro usuario (ProblemDetail)
+|  <<ProblemDetail>>
+
+
+| 429
+| Demasiadas peticiones (rate limit por IP)
 |  <<ProblemDetail>>
 
 |===
@@ -493,6 +508,11 @@ Segundo paso del flujo Google: el frontend intercambia aquí el código opaco de
 |  <<ProblemDetail>>
 
 
+| 429
+| Demasiadas peticiones (rate limit por IP; issue #17)
+|  <<ProblemDetail>>
+
+
 | 413
 | Cuerpo de la petición superior a 256 KiB (ProblemDetail)
 |  <<ProblemDetail>>
@@ -605,7 +625,7 @@ Autentica con email y password
 
 ===== Description
 
-
+Además del rate limit por IP, el login aplica backoff exponencial por cuenta tras fallos consecutivos (issue #10) y una ventana por la combinación IP+email (issue #5); ambas responden 429 con Retry-After.
 
 
 // markup not found, no include::{specDir}api/v1/auth/login/POST/spec.adoc[opts=optional]
@@ -661,7 +681,7 @@ Autentica con email y password
 
 
 | 429
-| Demasiados intentos (rate limit)
+| Demasiados intentos (rate limit por IP, backoff de la cuenta o ventana IP+email)
 |  <<ProblemDetail>>
 
 
@@ -748,6 +768,11 @@ Requiere la cookie httpOnly de refresh y la cabecera `X-Requested-With: XMLHttpR
 | Falta la cabecera X-Requested-With
 |  <<ProblemDetail>>
 
+
+| 429
+| Demasiadas peticiones (rate limit por IP; issue #17)
+|  <<ProblemDetail>>
+
 |===
 
 ===== Samples
@@ -781,7 +806,7 @@ Registra un usuario y le devuelve la sesión (auto-login)
 
 ===== Description
 
-
+El password se comprueba contra las filtraciones públicas de Have I Been Pwned (k-anonymity, issue #10): si aparece, se responde 400 con `errors[0].field = password`.
 
 
 // markup not found, no include::{specDir}api/v1/auth/register/POST/spec.adoc[opts=optional]
@@ -832,7 +857,7 @@ Registra un usuario y le devuelve la sesión (auto-login)
 
 
 | 400
-| Validación fallida (ProblemDetail)
+| Validación fallida o contraseña comprometida en filtraciones públicas (ProblemDetail)
 |  <<ProblemDetail>>
 
 
@@ -883,7 +908,7 @@ Restablece la contraseña con el token del email
 
 ===== Description
 
-Canjea el token de un solo uso: guarda la contraseña nueva con BCrypt, invalida el token y revoca TODA la familia de refresh tokens del usuario (las sesiones abiertas quedan fuera). Rate limit: 10 peticiones/hora por IP.
+Canjea el token de un solo uso: guarda la contraseña nueva con BCrypt, invalida el token y revoca TODA la familia de refresh tokens del usuario (las sesiones abiertas quedan fuera). Si la contraseña nueva aparece en filtraciones públicas (HIBP, issue #10) se responde 400 con `errors[0].field = password` y el token sigue vigente. Rate limit: 10 peticiones/hora por IP.
 
 
 // markup not found, no include::{specDir}api/v1/auth/password/reset/POST/spec.adoc[opts=optional]
@@ -935,7 +960,7 @@ Canjea el token de un solo uso: guarda la contraseña nueva con BCrypt, invalida
 
 
 | 400
-| Token inválido, caducado o ya usado, o validación fallida (ProblemDetail)
+| Token inválido, caducado o ya usado, validación fallida o contraseña comprometida (ProblemDetail)
 |  <<ProblemDetail>>
 
 
@@ -1144,6 +1169,519 @@ ifdef::internal-generation[]
 endif::internal-generation[]
 
 
+[.GaleraDeInmueblesAdmin]
+=== GaleraDeInmueblesAdmin
+
+
+[.actualizar1]
+==== actualizar1
+
+`PATCH /api/v1/admin/inmuebles/{id}/media/{mediaId}`
+
+Actualiza orden y/o título de un elemento (PATCH parcial)
+
+===== Description
+
+Sólo se modifican los campos enviados; `ruta` y `tipo` no cambian.
+
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/\{id\}/media/\{mediaId\}/PATCH/spec.adoc[opts=optional]
+
+
+
+===== Parameters
+
+====== Path Parameters
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| id
+| Identificador del inmueble 
+| X
+| null
+| 
+
+| mediaId
+| Identificador del elemento de la galería 
+| X
+| null
+| 
+
+|===
+
+====== Body Parameter
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| MediaUpdateRequest
+|  <<MediaUpdateRequest>>
+| X
+| 
+| 
+
+|===
+
+
+
+
+
+===== Return Type
+
+<<MediaResponse>>
+
+
+===== Content Type
+
+* */*
+
+===== Responses
+
+.HTTP Response Codes
+[cols="2,3,1"]
+|===
+| Code | Message | Datatype
+
+
+| 200
+| Elemento actualizado
+|  <<MediaResponse>>
+
+
+| 400
+| Validación fallida (ProblemDetail con errors[])
+|  <<ProblemDetail>>
+
+
+| 401
+| Sin token
+|  <<ProblemDetail>>
+
+
+| 403
+| Token sin rol ADMIN
+|  <<ProblemDetail>>
+
+
+| 404
+| Inmueble o media inexistente (o media de OTRO inmueble)
+|  <<ProblemDetail>>
+
+
+| 409
+| Nuevo &#x60;orden&#x60; ya ocupado en la galería
+|  <<ProblemDetail>>
+
+
+| 413
+| Cuerpo de la petición superior a 256 KiB (ProblemDetail)
+|  <<ProblemDetail>>
+
+|===
+
+===== Samples
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/\{id\}/media/\{mediaId\}/PATCH/http-request.adoc[opts=optional]
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/\{id\}/media/\{mediaId\}/PATCH/http-response.adoc[opts=optional]
+
+
+
+// file not found, no * wiremock data link :api/v1/admin/inmuebles/{id}/media/{mediaId}/PATCH/PATCH.json[]
+
+
+ifdef::internal-generation[]
+===== Implementation
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/\{id\}/media/\{mediaId\}/PATCH/implementation.adoc[opts=optional]
+
+
+endif::internal-generation[]
+
+
+[.crear1]
+==== crear1
+
+`POST /api/v1/admin/inmuebles/{id}/media`
+
+Añade un elemento a la galería por ruta
+
+===== Description
+
+El archivo ya debe estar en el directorio de medios; `ruta` DEBE empezar por `/media/` (400 en caso contrario). Si se omite `orden` se usa `max(orden) + 1`; un `orden` ya ocupado devuelve 409.
+
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/\{id\}/media/POST/spec.adoc[opts=optional]
+
+
+
+===== Parameters
+
+====== Path Parameters
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| id
+| Identificador del inmueble 
+| X
+| null
+| 
+
+|===
+
+====== Body Parameter
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| MediaCreateRequest
+|  <<MediaCreateRequest>>
+| X
+| 
+| 
+
+|===
+
+
+
+
+
+===== Return Type
+
+<<MediaResponse>>
+
+
+===== Content Type
+
+* */*
+
+===== Responses
+
+.HTTP Response Codes
+[cols="2,3,1"]
+|===
+| Code | Message | Datatype
+
+
+| 201
+| Creado; cabecera Location con el recurso &#x60;/api/v1/admin/inmuebles/{id}/media/{mediaId}&#x60;
+|  <<MediaResponse>>
+
+
+| 400
+| Validación fallida: &#x60;ruta&#x60; que no empieza por &#x60;/media/&#x60;, &#x60;orden&#x60; negativo o tipo/valores inválidos (ProblemDetail con errors[])
+|  <<ProblemDetail>>
+
+
+| 401
+| Sin token
+|  <<ProblemDetail>>
+
+
+| 403
+| Token sin rol ADMIN
+|  <<ProblemDetail>>
+
+
+| 404
+| Inmueble inexistente
+|  <<ProblemDetail>>
+
+
+| 409
+| &#x60;orden&#x60; ya ocupado por otra media del mismo inmueble (UNIQUE inmueble_id, orden)
+|  <<ProblemDetail>>
+
+
+| 413
+| Cuerpo de la petición superior a 256 KiB (ProblemDetail)
+|  <<ProblemDetail>>
+
+|===
+
+===== Samples
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/\{id\}/media/POST/http-request.adoc[opts=optional]
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/\{id\}/media/POST/http-response.adoc[opts=optional]
+
+
+
+// file not found, no * wiremock data link :api/v1/admin/inmuebles/{id}/media/POST/POST.json[]
+
+
+ifdef::internal-generation[]
+===== Implementation
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/\{id\}/media/POST/implementation.adoc[opts=optional]
+
+
+endif::internal-generation[]
+
+
+[.eliminar1]
+==== eliminar1
+
+`DELETE /api/v1/admin/inmuebles/{id}/media/{mediaId}`
+
+Elimina un elemento de la galería
+
+===== Description
+
+Borra la fila; el archivo se conserva en disco (no se destruyen bytes por una petición administrativa).
+
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/\{id\}/media/\{mediaId\}/DELETE/spec.adoc[opts=optional]
+
+
+
+===== Parameters
+
+====== Path Parameters
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| id
+| Identificador del inmueble 
+| X
+| null
+| 
+
+| mediaId
+| Identificador del elemento de la galería 
+| X
+| null
+| 
+
+|===
+
+
+
+
+
+
+===== Return Type
+
+
+
+-
+
+===== Content Type
+
+* */*
+
+===== Responses
+
+.HTTP Response Codes
+[cols="2,3,1"]
+|===
+| Code | Message | Datatype
+
+
+| 204
+| Eliminado (sin cuerpo)
+|  <<>>
+
+
+| 401
+| Sin token
+|  <<ProblemDetail>>
+
+
+| 403
+| Token sin rol ADMIN
+|  <<ProblemDetail>>
+
+
+| 404
+| Inmueble o media inexistente (o media de OTRO inmueble)
+|  <<ProblemDetail>>
+
+|===
+
+===== Samples
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/\{id\}/media/\{mediaId\}/DELETE/http-request.adoc[opts=optional]
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/\{id\}/media/\{mediaId\}/DELETE/http-response.adoc[opts=optional]
+
+
+
+// file not found, no * wiremock data link :api/v1/admin/inmuebles/{id}/media/{mediaId}/DELETE/DELETE.json[]
+
+
+ifdef::internal-generation[]
+===== Implementation
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/\{id\}/media/\{mediaId\}/DELETE/implementation.adoc[opts=optional]
+
+
+endif::internal-generation[]
+
+
+[.subir]
+==== subir
+
+`POST /api/v1/admin/inmuebles/{id}/media/upload`
+
+Sube un archivo a la galería (multipart)
+
+===== Description
+
+Campo `file`; la extensión decide el tipo (webp/jpg/jpeg/png → FOTO, mp4/webm → VIDEO) y el nombre se GENERA en el servidor (`carga-<epoch>-<n>.<ext>`): nunca se usa el del cliente. Tope `manti.media.max-bytes` (512 MB). Sin `orden` se usa `max(orden) + 1`.
+
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/\{id\}/media/upload/POST/spec.adoc[opts=optional]
+
+
+
+===== Parameters
+
+====== Path Parameters
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| id
+| Identificador del inmueble 
+| X
+| null
+| 
+
+|===
+
+
+====== Form Parameters
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| file
+|  <<file>>
+| X
+| null
+| 
+
+|===
+
+
+====== Query Parameters
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| titulo
+| Título opcional de la foto/vídeo 
+| -
+| null
+| 
+
+| orden
+| Posición opcional; si se omite, max(orden) + 1 
+| -
+| null
+| 
+
+|===
+
+
+===== Return Type
+
+<<MediaResponse>>
+
+
+===== Content Type
+
+* */*
+
+===== Responses
+
+.HTTP Response Codes
+[cols="2,3,1"]
+|===
+| Code | Message | Datatype
+
+
+| 201
+| Archivo guardado y fila creada; cabecera Location con el recurso
+|  <<MediaResponse>>
+
+
+| 400
+| Archivo ausente/vacío o extensión no admitida (ProblemDetail con errors[])
+|  <<ProblemDetail>>
+
+
+| 401
+| Sin token
+|  <<ProblemDetail>>
+
+
+| 403
+| Token sin rol ADMIN
+|  <<ProblemDetail>>
+
+
+| 404
+| Inmueble inexistente
+|  <<ProblemDetail>>
+
+
+| 409
+| Nuevo &#x60;orden&#x60; ya ocupado en la galería
+|  <<ProblemDetail>>
+
+
+| 413
+| Archivo por encima del tope de 512 MB (el filtro de cuerpo corta antes por Content-Length)
+|  <<ProblemDetail>>
+
+
+| 415
+| La petición no es multipart/form-data
+|  <<ProblemDetail>>
+
+|===
+
+===== Samples
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/\{id\}/media/upload/POST/http-request.adoc[opts=optional]
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/\{id\}/media/upload/POST/http-response.adoc[opts=optional]
+
+
+
+// file not found, no * wiremock data link :api/v1/admin/inmuebles/{id}/media/upload/POST/POST.json[]
+
+
+ifdef::internal-generation[]
+===== Implementation
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/\{id\}/media/upload/POST/implementation.adoc[opts=optional]
+
+
+endif::internal-generation[]
+
+
 [.Gremios]
 === Gremios
 
@@ -1276,7 +1814,12 @@ Detalle completo de un inmueble
 
 
 | 200
-| Inmueble encontrado
+| Inmueble encontrado (cabecera &#x60;ETag&#x60; débil para revalidación)
+|  <<InmuebleResponse>>
+
+
+| 304
+| El cliente envió &#x60;If-None-Match&#x60; y el body no cambió (sin cuerpo)
 |  <<InmuebleResponse>>
 
 
@@ -1308,8 +1851,8 @@ ifdef::internal-generation[]
 endif::internal-generation[]
 
 
-[.listar]
-==== listar
+[.listar1]
+==== listar1
 
 `GET /api/v1/inmuebles`
 
@@ -1317,7 +1860,7 @@ Lista inmuebles con filtros y paginación por cursor
 
 ===== Description
 
-Orden por defecto `created_at DESC, id DESC` (o `sort=precio_asc|precio_desc`). La paginación es keyset: pase `nextCursor` como `cursor` para la página siguiente. `limit` se acota a 1..50 (20 por defecto).
+Envelope `{content, page, totalElements, totalPages, nextCursor}`. Orden por defecto `created_at DESC, id DESC`; con `sort` el formato es `campo,direccion` (`precio,asc`, `precio,desc`, `createdAt,asc`, `createdAt,desc`). Se toleran todavía los alias obsoletos `precio_asc`/`precio_desc` de la v1.3.0 (retirada prevista en v1.4.0). La paginación es keyset: pase `nextCursor` como `cursor` para la página siguiente; `page` es el índice (0-based) de la página devuelta. `totalElements`/`totalPages` sólo viajan en la primera página. `limit` se acota a 1..50 (20 por defecto).
 
 
 // markup not found, no include::{specDir}api/v1/inmuebles/GET/spec.adoc[opts=optional]
@@ -1385,7 +1928,7 @@ Orden por defecto `created_at DESC, id DESC` (o `sort=precio_asc|precio_desc`). 
 | 
 
 | sort
-| Orden: precio_asc o precio_desc (por defecto, más recientes) 
+| Orden en formato &#x60;campo,direccion&#x60;: precio,asc \| precio,desc \| createdAt,asc \| createdAt,desc (por defecto, created_at desc). OBSOLETO desde la v1.3.0: &#x60;precio_asc&#x60; y &#x60;precio_desc&#x60; se siguen admitiendo como alias y se retirarán en v1.4.0 
 | -
 | null
 | 
@@ -1401,7 +1944,7 @@ Orden por defecto `created_at DESC, id DESC` (o `sort=precio_asc|precio_desc`). 
 
 ===== Return Type
 
-<<InmueblePage>>
+<<CursorPageInmuebleSummary>>
 
 
 ===== Content Type
@@ -1417,12 +1960,22 @@ Orden por defecto `created_at DESC, id DESC` (o `sort=precio_asc|precio_desc`). 
 
 
 | 200
-| Página de inmuebles
-|  <<InmueblePage>>
+| Página de inmuebles (cabecera &#x60;ETag&#x60; débil para revalidación)
+|  <<CursorPageInmuebleSummary>>
+
+
+| 304
+| El cliente envió &#x60;If-None-Match&#x60; y el body no cambió (sin cuerpo)
+|  <<CursorPageInmuebleSummary>>
 
 
 | 400
-| Cursor, sort, rango de filtros (precioMin&gt;precioMax, precios negativos, habitacionesMin&lt;0) o valor de parámetro no admitido (p. ej. estado&#x3D;XYZ, limit&#x3D;abc): ProblemDetail con errors:[{field, message}]
+| Cursor, sort (formato &#x60;campo,direccion&#x60; distinto de los valores admitidos), rango de filtros (precioMin&gt;precioMax, precios negativos, habitacionesMin&lt;0) o valor de parámetro no admitido (p. ej. estado&#x3D;XYZ, limit&#x3D;abc): ProblemDetail con errors:[{field, message}]
+|  <<ProblemDetail>>
+
+
+| 429
+| Demasiadas peticiones (rate limit por IP; issue #22 — el listado es anónimo y sin límite un cliente podría forzar COUNT + ILIKE en cada request)
 |  <<ProblemDetail>>
 
 |===
@@ -1783,6 +2336,133 @@ ifdef::internal-generation[]
 endif::internal-generation[]
 
 
+[.listar]
+==== listar
+
+`GET /api/v1/admin/inmuebles`
+
+Lista inmuebles del backoffice
+
+===== Description
+
+Envelope `CursorPage` (`content, page, totalElements, totalPages, nextCursor`) paginado por OFFSET (`page` 0-based, `size` acotado a 1..100). Por defecto sólo muestra inmuebles vigentes; con `incluyeEliminados=true` incluye también los borrados lógicos con su `eliminadoEn` (auditoría, issues #21 y #79). `totalElements`/`totalPages` viajan SIEMPRE (el COUNT del backoffice es barato) y `nextCursor` es siempre null.
+
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/GET/spec.adoc[opts=optional]
+
+
+
+===== Parameters
+
+
+
+
+
+====== Query Parameters
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| page
+| Índice de página, empezando en 0 (se acota a 0..10.000) 
+| -
+| 0
+| 
+
+| size
+| Tamaño de página, 1..100 (20 por defecto) 
+| -
+| 20
+| 
+
+| incluyeEliminados
+| Incluye también los inmuebles borrados lógicamente, con su &#x60;eliminadoEn&#x60; (auditoría de borrados) 
+| -
+| false
+| 
+
+| estado
+| Estado comercial (VENTA o ALQUILER) 
+| -
+| null
+| 
+
+| municipio
+| Municipio, coincidencia parcial e insensible a mayúsculas (máx. 120) 
+| -
+| null
+| 
+
+| destacado
+| Sólo destacados (true) o sólo no destacados (false) 
+| -
+| null
+| 
+
+|===
+
+
+===== Return Type
+
+<<CursorPageInmuebleAdminSummary>>
+
+
+===== Content Type
+
+* */*
+
+===== Responses
+
+.HTTP Response Codes
+[cols="2,3,1"]
+|===
+| Code | Message | Datatype
+
+
+| 200
+| Página de inmuebles del backoffice
+|  <<CursorPageInmuebleAdminSummary>>
+
+
+| 400
+| &#x60;municipio&#x60; de más de 120 caracteres (Validación fallida con errors[])
+|  <<ProblemDetail>>
+
+
+| 401
+| Sin token
+|  <<ProblemDetail>>
+
+
+| 403
+| Token sin rol ADMIN
+|  <<ProblemDetail>>
+
+|===
+
+===== Samples
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/GET/http-request.adoc[opts=optional]
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/inmuebles/GET/http-response.adoc[opts=optional]
+
+
+
+// file not found, no * wiremock data link :api/v1/admin/inmuebles/GET/GET.json[]
+
+
+ifdef::internal-generation[]
+===== Implementation
+
+// markup not found, no include::{specDir}api/v1/admin/inmuebles/GET/implementation.adoc[opts=optional]
+
+
+endif::internal-generation[]
+
+
 [.Mercado]
 === Mercado
 
@@ -1985,7 +2665,7 @@ Registra un profesional (queda PENDIENTE)
 
 ===== Description
 
-Alta anónima de una empresa o autónomo que quiere recibir solicitudes. Siempre nace con estado `PENDIENTE`: sólo un administrador puede moverla a `ACTIVO` o `RECHAZADO`. Rate limit: 5 peticiones/hora por IP.
+Alta anónima de una empresa o autónomo que quiere recibir solicitudes. Siempre nace con estado `PENDIENTE`: sólo un administrador puede moverla a `ACTIVO` o `RECHAZADO`. La respuesta es SIEMPRE 202 con el mismo cuerpo, también si el email ya estaba registrado (sin enumeración de emails). Rate limit: 5 peticiones/hora por IP.
 
 
 // markup not found, no include::{specDir}api/v1/profesionales/registro/POST/spec.adoc[opts=optional]
@@ -2015,7 +2695,7 @@ Alta anónima de una empresa o autónomo que quiere recibir solicitudes. Siempre
 
 ===== Return Type
 
-<<ProfesionalEstadoResponse>>
+<<ProfesionalRegistroResponse>>
 
 
 ===== Content Type
@@ -2030,18 +2710,13 @@ Alta anónima de una empresa o autónomo que quiere recibir solicitudes. Siempre
 | Code | Message | Datatype
 
 
-| 201
-| Profesional registrado en estado PENDIENTE
-|  <<ProfesionalEstadoResponse>>
+| 202
+| Registro recibido (respuesta idéntica si el email ya estaba registrado como profesional)
+|  <<ProfesionalRegistroResponse>>
 
 
 | 400
 | Validación fallida o gremios inexistentes (ProblemDetail con errors[])
-|  <<ProblemDetail>>
-
-
-| 409
-| El email ya está registrado como profesional
 |  <<ProblemDetail>>
 
 
@@ -2212,11 +2887,11 @@ endif::internal-generation[]
 
 `GET /api/v1/admin/profesionales`
 
-Lista profesionales por estado
+Lista profesionales del backoffice por estado
 
 ===== Description
 
-Lista simple SIN paginación (MVP): devuelve todos los profesionales del estado indicado, más recientes primero, con sus gremios en `slug`. Si se omite `estado`, devuelve todos.
+Envelope `CursorPage` (`content, page, totalElements, totalPages, nextCursor`) paginado por OFFSET (`page` 0-based, `size` acotado a 1..100). Más recientes primero, con sus gremios en `slug`. Si se omite `estado`, incluye todos. `totalElements`/`totalPages` viajan SIEMPRE (el COUNT del backoffice es barato) y `nextCursor` es siempre null.
 
 
 // markup not found, no include::{specDir}api/v1/admin/profesionales/GET/spec.adoc[opts=optional]
@@ -2241,12 +2916,24 @@ Lista simple SIN paginación (MVP): devuelve todos los profesionales del estado 
 | null
 | 
 
+| page
+| Índice de página, empezando en 0 (se acota a 0..10.000) 
+| -
+| 0
+| 
+
+| size
+| Tamaño de página, 1..100 (20 por defecto) 
+| -
+| 20
+| 
+
 |===
 
 
 ===== Return Type
 
-array[<<ProfesionalAdminResponse>>]
+<<CursorPageProfesionalAdminResponse>>
 
 
 ===== Content Type
@@ -2262,8 +2949,8 @@ array[<<ProfesionalAdminResponse>>]
 
 
 | 200
-| Lista de profesionales (array)
-| List[<<ProfesionalAdminResponse>>] 
+| Página de profesionales (envelope CursorPage)
+|  <<CursorPageProfesionalAdminResponse>>
 
 
 | 400
@@ -2317,7 +3004,7 @@ Crea una solicitud de servicio
 
 ===== Description
 
-Alta anónima de una petición de trabajo (municipio, descripción y 1..8 gremios del catálogo). En la MISMA transacción se encolan las notificaciones a los profesionales ACTIVOS que compartan algún gremio (outbox). Rate limit: 10 peticiones/hora por IP. Cabecera opcional `Idempotency-Key` (máx. 64 caracteres): reenviar la MISMA clave devuelve la respuesta original (replay, mismo id) en vez de crear una segunda solicitud, y una clave reutilizada con un cuerpo distinto responde 409. Sin `Location`: el recurso no tiene GET público.
+Alta anónima de una petición de trabajo (municipio, descripción y 1..8 gremios del catálogo). En la MISMA transacción se encolan las notificaciones a los profesionales ACTIVOS que compartan algún gremio (outbox). Rate limit: 10 peticiones/hora por IP. Cabecera opcional `Idempotency-Key` (entre 16 y 64 caracteres): reenviar la MISMA clave devuelve la respuesta original (replay, mismo id) en vez de crear una segunda solicitud; dos envíos simultáneos con la misma clave también terminan en el mismo replay (el segundo reintenta la lectura en una transacción nueva) y una clave reutilizada con un cuerpo distinto responde 409. Sin `Location`: el recurso no tiene GET público.
 
 
 // markup not found, no include::{specDir}api/v1/solicitudes/POST/spec.adoc[opts=optional]
@@ -2349,10 +3036,10 @@ Alta anónima de una petición de trabajo (municipio, descripción y 1..8 gremio
 |Name| Description| Required| Default| Pattern
 
 | Idempotency-Key
-| Clave opcional de idempotencia (máx. 64 caracteres): la misma clave devuelve la respuesta original en vez de duplicar la solicitud 
+| Clave opcional de idempotencia (entre 16 y 64 caracteres, sin espacios en blanco): la misma clave devuelve la respuesta original en vez de duplicar la solicitud 
 | -
 | null
-| 
+| /\S{16,64}/
 
 |===
 
@@ -2432,11 +3119,11 @@ endif::internal-generation[]
 
 `GET /api/v1/admin/solicitudes`
 
-Lista las últimas solicitudes
+Lista las solicitudes del backoffice
 
 ===== Description
 
-Devuelve las 50 solicitudes más recientes (array plano, sin paginación — MVP) con sus gremios pedidos en `slug`.
+Envelope `CursorPage` (`content, page, totalElements, totalPages, nextCursor`) paginado por OFFSET (`page` 0-based, `size` acotado a 1..100), más recientes primero, con sus gremios pedidos en `slug`. `totalElements`/`totalPages` viajan SIEMPRE (el COUNT del backoffice es barato) y `nextCursor` es siempre null.
 
 
 // markup not found, no include::{specDir}api/v1/admin/solicitudes/GET/spec.adoc[opts=optional]
@@ -2449,11 +3136,30 @@ Devuelve las 50 solicitudes más recientes (array plano, sin paginación — MVP
 
 
 
+====== Query Parameters
+
+[cols="2,3,1,1,1"]
+|===
+|Name| Description| Required| Default| Pattern
+
+| page
+| Índice de página, empezando en 0 (se acota a 0..10.000) 
+| -
+| 0
+| 
+
+| size
+| Tamaño de página, 1..100 (20 por defecto) 
+| -
+| 20
+| 
+
+|===
 
 
 ===== Return Type
 
-array[<<SolicitudAdminResponse>>]
+<<CursorPageSolicitudAdminResponse>>
 
 
 ===== Content Type
@@ -2469,8 +3175,8 @@ array[<<SolicitudAdminResponse>>]
 
 
 | 200
-| Solicitudes más recientes (array, máx. 50)
-| List[<<SolicitudAdminResponse>>] 
+| Página de solicitudes (envelope CursorPage)
+|  <<CursorPageSolicitudAdminResponse>>
 
 
 | 401
@@ -2555,7 +3261,7 @@ Inmuebles ACTIVOS que el usuario todavía no ha swipeado (LIKE ni NOPE), orden `
 
 ===== Return Type
 
-<<SwipePage>>
+<<CursorPageInmuebleSummary>>
 
 
 ===== Content Type
@@ -2572,7 +3278,7 @@ Inmuebles ACTIVOS que el usuario todavía no ha swipeado (LIKE ni NOPE), orden `
 
 | 200
 | Página del deck
-|  <<SwipePage>>
+|  <<CursorPageInmuebleSummary>>
 
 
 | 400
@@ -2582,6 +3288,11 @@ Inmuebles ACTIVOS que el usuario todavía no ha swipeado (LIKE ni NOPE), orden `
 
 | 401
 | Sin token
+|  <<ProblemDetail>>
+
+
+| 429
+| Demasiadas peticiones (rate limit por IP; comentario del issue #17)
 |  <<ProblemDetail>>
 
 |===
@@ -2746,7 +3457,7 @@ Swipes con decisión LIKE, orden `swipe creado_en DESC, id DESC`. Paginación ke
 
 ===== Return Type
 
-<<SwipePage>>
+<<CursorPageInmuebleSummary>>
 
 
 ===== Content Type
@@ -2763,7 +3474,7 @@ Swipes con decisión LIKE, orden `swipe creado_en DESC, id DESC`. Paginación ke
 
 | 200
 | Página de favoritos
-|  <<SwipePage>>
+|  <<CursorPageInmuebleSummary>>
 
 
 | 400
@@ -2773,6 +3484,11 @@ Swipes con decisión LIKE, orden `swipe creado_en DESC, id DESC`. Paginación ke
 
 | 401
 | Sin token
+|  <<ProblemDetail>>
+
+
+| 429
+| Demasiadas peticiones (rate limit por IP; comentario del issue #17)
 |  <<ProblemDetail>>
 
 |===
@@ -2880,6 +3596,11 @@ Idempotente por DISEÑO (la constraint `uq_swipes_usuario_inmueble` garantiza un
 
 | 409
 | Conflicto de unicidad no resuelto por el reintento (dos escrituras simultáneas sobre la misma pareja usuario+inmueble)
+|  <<ProblemDetail>>
+
+
+| 429
+| Demasiadas peticiones (rate limit por IP; comentario del issue #17)
 |  <<ProblemDetail>>
 
 
@@ -3324,6 +4045,206 @@ Sesión emitida: access token en body + refresh token en cookie httpOnly
 
 
 
+[#CursorPageInmuebleAdminSummary]
+=== _CursorPageInmuebleAdminSummary_ 
+
+Página de un listado paginado
+
+
+[.fields-CursorPageInmuebleAdminSummary]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| content
+| 
+| 
+|   List   of <<InmuebleAdminSummary>>
+| Filas de la página
+|     
+
+| page
+| 
+| 
+|   Integer  
+| Índice de la página actual, empezando en 0
+| int32    
+
+| totalElements
+| 
+| 
+|   Long  
+| Total de filas que cumplen el filtro (sólo la primera página de los listados por cursor)
+| int64    
+
+| totalPages
+| 
+| 
+|   Long  
+| Total de páginas (sólo cuando se conoce totalElements)
+| int64    
+
+| nextCursor
+| 
+| 
+|   String  
+| Cursor opaco para la página siguiente; null si no hay más páginas
+|     
+
+|===
+
+
+
+[#CursorPageInmuebleSummary]
+=== _CursorPageInmuebleSummary_ 
+
+Página de un listado paginado
+
+
+[.fields-CursorPageInmuebleSummary]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| content
+| 
+| 
+|   List   of <<InmuebleSummary>>
+| Filas de la página
+|     
+
+| page
+| 
+| 
+|   Integer  
+| Índice de la página actual, empezando en 0
+| int32    
+
+| totalElements
+| 
+| 
+|   Long  
+| Total de filas que cumplen el filtro (sólo la primera página de los listados por cursor)
+| int64    
+
+| totalPages
+| 
+| 
+|   Long  
+| Total de páginas (sólo cuando se conoce totalElements)
+| int64    
+
+| nextCursor
+| 
+| 
+|   String  
+| Cursor opaco para la página siguiente; null si no hay más páginas
+|     
+
+|===
+
+
+
+[#CursorPageProfesionalAdminResponse]
+=== _CursorPageProfesionalAdminResponse_ 
+
+Página de un listado paginado
+
+
+[.fields-CursorPageProfesionalAdminResponse]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| content
+| 
+| 
+|   List   of <<ProfesionalAdminResponse>>
+| Filas de la página
+|     
+
+| page
+| 
+| 
+|   Integer  
+| Índice de la página actual, empezando en 0
+| int32    
+
+| totalElements
+| 
+| 
+|   Long  
+| Total de filas que cumplen el filtro (sólo la primera página de los listados por cursor)
+| int64    
+
+| totalPages
+| 
+| 
+|   Long  
+| Total de páginas (sólo cuando se conoce totalElements)
+| int64    
+
+| nextCursor
+| 
+| 
+|   String  
+| Cursor opaco para la página siguiente; null si no hay más páginas
+|     
+
+|===
+
+
+
+[#CursorPageSolicitudAdminResponse]
+=== _CursorPageSolicitudAdminResponse_ 
+
+Página de un listado paginado
+
+
+[.fields-CursorPageSolicitudAdminResponse]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| content
+| 
+| 
+|   List   of <<SolicitudAdminResponse>>
+| Filas de la página
+|     
+
+| page
+| 
+| 
+|   Integer  
+| Índice de la página actual, empezando en 0
+| int32    
+
+| totalElements
+| 
+| 
+|   Long  
+| Total de filas que cumplen el filtro (sólo la primera página de los listados por cursor)
+| int64    
+
+| totalPages
+| 
+| 
+|   Long  
+| Total de páginas (sólo cuando se conoce totalElements)
+| int64    
+
+| nextCursor
+| 
+| 
+|   String  
+| Cursor opaco para la página siguiente; null si no hay más páginas
+|     
+
+|===
+
+
+
 [#GremioResponse]
 === _GremioResponse_ 
 
@@ -3353,37 +4274,135 @@ Sesión emitida: access token en body + refresh token en cookie httpOnly
 
 
 
-[#InmueblePage]
-=== _InmueblePage_ 
+[#InmuebleAdminSummary]
+=== _InmuebleAdminSummary_ 
 
-Página del listado de inmuebles paginada por cursor
+Resumen de un inmueble para el backoffice (incluye la fecha de borrado lógico si lo tiene)
 
 
-[.fields-InmueblePage]
+[.fields-InmuebleAdminSummary]
 [cols="2,1,1,2,4,1"]
 |===
 | Field Name| Required| Nullable | Type| Description | Format
 
-| content
-| 
-| 
-|   List   of <<InmuebleSummary>>
-| Filas de la página
-|     
-
-| nextCursor
-| 
-| 
-|   String  
-| Cursor opaco para la página siguiente; null si no hay más
-|     
-
-| totalElements
+| id
 | 
 | 
 |   Long  
-| Total de inmuebles que cumplen el filtro (sólo primera página)
+| Identificador
 | int64    
+
+| titulo
+| 
+| 
+|   String  
+| Título del anuncio
+|     
+
+| precio
+| 
+| 
+|   BigDecimal  
+| Precio en euros
+|     
+
+| tipo
+| 
+| 
+|  <<String>>  
+| Tipo de inmueble
+|  _Enum:_ PISO, CASA, ATICO, DUPLEX, ESTUDIO, LOCAL, TERRENO,  
+
+| estado
+| 
+| 
+|  <<String>>  
+| Estado comercial
+|  _Enum:_ VENTA, ALQUILER,  
+
+| superficieM2
+| 
+| 
+|   Integer  
+| Superficie en m²
+| int32    
+
+| habitaciones
+| 
+| 
+|   Integer  
+| Habitaciones
+| int32    
+
+| banios
+| 
+| 
+|   Integer  
+| Baños
+| int32    
+
+| municipio
+| 
+| 
+|   String  
+| Municipio
+|     
+
+| provincia
+| 
+| 
+|   String  
+| Provincia
+|     
+
+| imagenUrl
+| 
+| 
+|   String  
+| Imagen principal (URL https o ruta /media/ en dev)
+|     
+
+| destacado
+| 
+| 
+|   Boolean  
+| Destacado en la portada
+|     
+
+| totalFotos
+| 
+| 
+|   Integer  
+| Nº de elementos de la galería; 0 si no tiene galería
+| int32    
+
+| lat
+| 
+| 
+|   Double  
+| Latitud WGS84
+| double    
+
+| lng
+| 
+| 
+|   Double  
+| Longitud WGS84
+| double    
+
+| createdAt
+| 
+| 
+|   Date  
+| Fecha de alta (ISO-8601)
+| date-time    
+
+| eliminadoEn
+| 
+| 
+|   Date  
+| Fecha del borrado lógico (soft-delete); null si sigue vigente. Sólo lo devuelve el listado del backoffice
+| date-time    
 
 |===
 
@@ -3653,6 +4672,13 @@ Detalle completo de un inmueble
 | Destacado en la portada
 |     
 
+| media
+| 
+| 
+|   List   of <<MediaResponse>>
+| Galería multimedia ordenada por &#x60;orden&#x60;; vacía si no hay. Sólo en el detalle (issue #18)
+|     
+
 | createdAt
 | 
 | 
@@ -3756,7 +4782,7 @@ Resumen de un inmueble para tarjetas de listado
 | 
 | 
 |   String  
-| Imagen principal (URL https)
+| Imagen principal (URL https o ruta /media/ en dev)
 |     
 
 | destacado
@@ -3765,6 +4791,13 @@ Resumen de un inmueble para tarjetas de listado
 |   Boolean  
 | Destacado en la portada
 |     
+
+| totalFotos
+| 
+| 
+|   Integer  
+| Nº de elementos de la galería (filas de inmueble_media); 0 si no tiene galería (issue #18)
+| int32    
 
 | lat
 | 
@@ -3814,6 +4847,128 @@ Credenciales de login
 | 
 |   String  
 | Contraseña en claro
+|     
+
+|===
+
+
+
+[#MediaCreateRequest]
+=== _MediaCreateRequest_ 
+
+Alta de un elemento de la galería por ruta
+
+
+[.fields-MediaCreateRequest]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| tipo
+| X
+| 
+|  <<String>>  
+| Tipo de elemento
+|  _Enum:_ FOTO, VIDEO,  
+
+| ruta
+| X
+| 
+|   String  
+| Ruta pública del archivo dentro de /media/
+|     
+
+| orden
+| 
+| 
+|   Integer  
+| Posición en la galería; si se omite se usa max(orden)+1
+| int32    
+
+| titulo
+| 
+| 
+|   String  
+| Título descriptivo
+|     
+
+|===
+
+
+
+[#MediaResponse]
+=== _MediaResponse_ 
+
+Elemento de la galería multimedia de un inmueble
+
+
+[.fields-MediaResponse]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| id
+| 
+| 
+|   Long  
+| Identificador del elemento de la galería
+| int64    
+
+| tipo
+| 
+| 
+|  <<String>>  
+| Tipo de elemento
+|  _Enum:_ FOTO, VIDEO,  
+
+| ruta
+| 
+| 
+|   String  
+| Ruta pública servida por el frontend
+|     
+
+| orden
+| 
+| 
+|   Integer  
+| Posición en la galería (única por inmueble)
+| int32    
+
+| titulo
+| 
+| 
+|   String  
+| Título descriptivo de la foto; null si no consta
+|     
+
+|===
+
+
+
+[#MediaUpdateRequest]
+=== _MediaUpdateRequest_ 
+
+Actualización parcial de un elemento de la galería
+
+
+[.fields-MediaUpdateRequest]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| orden
+| 
+| 
+|   Integer  
+| Nueva posición en la galería
+| int32    
+
+| titulo
+| 
+| 
+|   String  
+| Nuevo título
 |     
 
 |===
@@ -4244,6 +5399,28 @@ Error individual
 
 
 
+[#ProfesionalRegistroResponse]
+=== _ProfesionalRegistroResponse_ 
+
+
+
+
+[.fields-ProfesionalRegistroResponse]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| mensaje
+| 
+| 
+|   String  
+| 
+|     
+
+|===
+
+
+
 [#RegistroRequest]
 === _RegistroRequest_ 
 
@@ -4446,42 +5623,6 @@ Datos de registro de un usuario
 |   Date  
 | 
 | date-time    
-
-|===
-
-
-
-[#SwipePage]
-=== _SwipePage_ 
-
-Página del deck o de favoritos, paginada por cursor
-
-
-[.fields-SwipePage]
-[cols="2,1,1,2,4,1"]
-|===
-| Field Name| Required| Nullable | Type| Description | Format
-
-| content
-| 
-| 
-|   List   of <<InmuebleSummary>>
-| Filas de la página
-|     
-
-| nextCursor
-| 
-| 
-|   String  
-| Cursor opaco para la página siguiente; null si no hay más
-|     
-
-| totalElements
-| 
-| 
-|   Long  
-| Total de filas del listado (sólo primera página)
-| int64    
 
 |===
 

@@ -40,7 +40,7 @@ const TIPOS: readonly TipoInmueble[] = [
   "LOCAL",
   "TERRENO",
 ];
-const ORDENES: readonly OrdenPrecio[] = ["precio_asc", "precio_desc"];
+const ORDENES: readonly OrdenPrecio[] = ["precio,asc", "precio,desc"];
 
 type OpcionesQuery = Readonly<{
   /** Cursor opaco de la página siguiente (`nextCursor` de la anterior). */

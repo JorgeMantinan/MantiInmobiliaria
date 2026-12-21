@@ -2,37 +2,33 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { listarInmuebles } from '@/features/inmuebles/api';
 import { construirQueryInmuebles, leerFiltros } from '@/features/inmuebles/filtros';
-import type { FiltrosInmuebles, InmuebleResumen } from '@/features/inmuebles/types';
-import { eliminarInmueble } from '../api';
+import type { FiltrosInmuebles } from '@/features/inmuebles/types';
+import { eliminarInmueble, listarInmueblesAdmin } from '../api';
 import { MENSAJES, mensajeDeError } from '../mensajes';
-
-/** Filtros del backoffice: subconjunto enlazable del endpoint público. */
-export type FiltrosAdmin = Readonly<{
-  estado?: 'VENTA' | 'ALQUILER';
-  municipio?: string;
-  destacado?: boolean;
-}>;
+import type { FiltrosAdmin, InmuebleAdminResumen } from '../types';
 
 /** Página vigente (filtros + recarga actuales) o `null` mientras carga. */
 type PaginaVigente = Readonly<{
-  filtros: FiltrosInmuebles;
+  filtros: FiltrosAdmin;
   recarga: number;
-  filas: readonly InmuebleResumen[];
-  cursor: string | null;
-  /** Total de la primera página; `null` en las siguientes (sin COUNT por salto). */
+  filas: readonly InmuebleAdminResumen[];
+  /** Índice de la última página cargada (0-based). */
+  indice: number;
+  /** Total de páginas que devolvió el backend; null mientras no se sabe. */
+  totalPaginas: number | null;
+  /** Total de filas del filtro (siempre presente en el listado admin). */
   total: number | null;
   error: string | null;
   errorMas: string | null;
 }>;
 
 /** Aviso de borrado ligado a la página (filtros+recarga) en la que ocurrió. */
-type AvisoBorrado = Readonly<{ filtros: FiltrosInmuebles; recarga: number; texto: string }>;
+type AvisoBorrado = Readonly<{ filtros: FiltrosAdmin; recarga: number; texto: string }>;
 
 export type EstadoPanelInmuebles = Readonly<{
   cargando: boolean;
-  inmuebles: readonly InmuebleResumen[];
+  inmuebles: readonly InmuebleAdminResumen[];
   total: number | null;
   hayMas: boolean;
   cargandoMas: boolean;
@@ -52,20 +48,50 @@ export type AccionesAdminInmuebles = Readonly<{
   reintentar: () => void;
   cargarMas: () => void;
   /** Borrado optimista: la fila sale ya; si el DELETE falla, vuelve. */
-  eliminar: (inmueble: InmuebleResumen) => Promise<void>;
+  eliminar: (inmueble: InmuebleAdminResumen) => Promise<void>;
 }>;
 
+/**
+ * Filtros del backoffice leídos de la URL: el subconjunto que entiende
+ * `GET /api/v1/admin/inmuebles` (issues #21 y #79). `incluyeEliminados` viaja
+ * como parámetro propio porque no es un filtro de la API pública.
+ */
+function leerFiltrosAdmin(consulta: string): FiltrosAdmin {
+  const params = new URLSearchParams(consulta);
+  const base = leerFiltros(params);
+  const incluyeEliminados = params.get('incluyeEliminados') === 'true';
+  return {
+    ...(base.estado !== undefined ? { estado: base.estado } : {}),
+    ...(base.municipio !== undefined ? { municipio: base.municipio } : {}),
+    ...(base.destacado !== undefined ? { destacado: base.destacado } : {}),
+    ...(incluyeEliminados ? { incluyeEliminados: true } : {}),
+  };
+}
+
+/** Query de la URL admin: filtros públicos + el propio `incluyeEliminados`. */
+function queryAdmin(filtros: FiltrosAdmin): string {
+  const publicos: FiltrosInmuebles = {
+    ...(filtros.estado !== undefined ? { estado: filtros.estado } : {}),
+    ...(filtros.municipio !== undefined ? { municipio: filtros.municipio } : {}),
+    ...(filtros.destacado !== undefined ? { destacado: filtros.destacado } : {}),
+  };
+  const query = construirQueryInmuebles(publicos);
+  if (!filtros.incluyeEliminados) return query;
+  return `${query}${query === '' ? '?' : '&'}incluyeEliminados=true`;
+}
+
 async function traerPrimeraPagina(
-  filtros: FiltrosInmuebles,
+  filtros: FiltrosAdmin,
   recarga: number,
 ): Promise<PaginaVigente> {
   try {
-    const pagina = await listarInmuebles(filtros);
+    const pagina = await listarInmueblesAdmin(filtros);
     return {
       filtros,
       recarga,
       filas: pagina.content,
-      cursor: pagina.nextCursor,
+      indice: pagina.page,
+      totalPaginas: pagina.totalPages,
       total: pagina.totalElements,
       error: null,
       errorMas: null,
@@ -75,7 +101,8 @@ async function traerPrimeraPagina(
       filtros,
       recarga,
       filas: [],
-      cursor: null,
+      indice: 0,
+      totalPaginas: null,
       total: null,
       error: mensajeDeError(causa, MENSAJES.inmuebles),
       errorMas: null,
@@ -84,15 +111,17 @@ async function traerPrimeraPagina(
 }
 
 /**
- * Listado del backoffice sobre el endpoint público `GET /api/v1/inmuebles`
- * (filtros enlazables en la URL), paginación por cursor y borrado optimista
- * con rollback (patrón de la moderación de profesionales).
+ * Listado del backoffice sobre el endpoint ADMIN
+ * `GET /api/v1/admin/inmuebles` (issues #21 y #79): filtros enlazables en la
+ * URL, paginación OFFSET con "cargar más" y borrado optimista con rollback
+ * (patrón de la moderación de profesionales). Con `incluyeEliminados=true` la
+ * URL audita los borrados lógicos que el endpoint público nunca devuelve.
  */
 export function useInmueblesAdmin(): EstadoPanelInmuebles & AccionesAdminInmuebles {
   const router = useRouter();
   const searchParams = useSearchParams();
   const consulta = searchParams.toString();
-  const filtros = useMemo(() => leerFiltros(new URLSearchParams(consulta)), [consulta]);
+  const filtros = useMemo(() => leerFiltrosAdmin(consulta), [consulta]);
 
   /** `null` = todavía no hay página para ESTOS filtros (⇒ cargando). */
   const [pagina, setPagina] = useState<PaginaVigente | null>(null);
@@ -106,16 +135,15 @@ export function useInmueblesAdmin(): EstadoPanelInmuebles & AccionesAdminInmuebl
    * con filtros o recarga antiguos se descarta al llegar.
    */
   const generacion = useRef(0);
-  /** ids ya pintados: el cursor es estable, pero un borrado desplaza páginas. */
+  /** ids ya pintados: el OFFSET es estable, pero un borrado desplaza páginas. */
   const idsCargados = useRef<ReadonlySet<number>>(new Set());
 
   useEffect(() => {
     let vigente = true;
     // Invalida cualquier "cargar más" en vuelo con la generación ANTERIOR:
     // su respuesta se descartará al llegar (mismo patrón que
-    // `use-listado-inmuebles`, líneas 96-106). Sin esto, una página siguiente
-    // vieja pisaría esta página y dejaría `pagina.filtros` ≠ filtros actuales
-    // (esqueleto permanente).
+    // `use-listado-inmuebles`). Sin esto, una página siguiente vieja pisaría
+    // esta página y dejaría `pagina.filtros ≠ filtros actuales`.
     ++generacion.current;
     idsCargados.current = new Set();
     traerPrimeraPagina(filtros, recarga).then((nueva) => {
@@ -133,14 +161,7 @@ export function useInmueblesAdmin(): EstadoPanelInmuebles & AccionesAdminInmuebl
 
   const aplicar = useCallback(
     (nuevos: FiltrosAdmin) => {
-      const filtrosNuevos: FiltrosInmuebles = {
-        ...(nuevos.estado !== undefined ? { estado: nuevos.estado } : {}),
-        ...(nuevos.municipio !== undefined ? { municipio: nuevos.municipio } : {}),
-        ...(nuevos.destacado !== undefined ? { destacado: nuevos.destacado } : {}),
-      };
-      router.replace(`/admin/inmuebles${construirQueryInmuebles(filtrosNuevos)}`, {
-        scroll: false,
-      });
+      router.replace(`/admin/inmuebles${queryAdmin(nuevos)}`, { scroll: false });
     },
     [router],
   );
@@ -152,7 +173,9 @@ export function useInmueblesAdmin(): EstadoPanelInmuebles & AccionesAdminInmuebl
   const reintentar = useCallback(() => setRecarga((anterior) => anterior + 1), []);
 
   const cargarMas = useCallback(async () => {
-    if (!vigente || pagina.cursor === null || cargandoMas) return;
+    if (!vigente || pagina === null || cargandoMas) return;
+    const siguiente = pagina.indice + 1;
+    if (pagina.totalPaginas !== null && siguiente >= pagina.totalPaginas) return;
     const anteriores = pagina;
     const filtrosAlLanzar = filtros;
     const generacionAlLanzar = ++generacion.current;
@@ -160,9 +183,9 @@ export function useInmueblesAdmin(): EstadoPanelInmuebles & AccionesAdminInmuebl
 
     setCargandoMas(true);
     try {
-      const siguiente = await listarInmuebles(filtrosAlLanzar, { cursor: anteriores.cursor });
+      const nueva = await listarInmueblesAdmin(filtrosAlLanzar, siguiente);
       if (!sigueVigente()) return;
-      const nuevos = siguiente.content.filter((i) => !idsCargados.current.has(i.id));
+      const nuevos = nueva.content.filter((i) => !idsCargados.current.has(i.id));
       const acumulados = new Set(idsCargados.current);
       for (const inmueble of nuevos) {
         acumulados.add(inmueble.id);
@@ -171,7 +194,9 @@ export function useInmueblesAdmin(): EstadoPanelInmuebles & AccionesAdminInmuebl
       setPagina({
         ...anteriores,
         filas: [...anteriores.filas, ...nuevos],
-        cursor: siguiente.nextCursor,
+        indice: siguiente,
+        totalPaginas: nueva.totalPages,
+        total: nueva.totalElements,
         errorMas: null,
       });
     } catch (causa: unknown) {
@@ -185,7 +210,7 @@ export function useInmueblesAdmin(): EstadoPanelInmuebles & AccionesAdminInmuebl
   }, [vigente, pagina, cargandoMas, filtros]);
 
   const eliminar = useCallback(
-    async (inmueble: InmuebleResumen): Promise<void> => {
+    async (inmueble: InmuebleAdminResumen): Promise<void> => {
       const filtrosActuales = filtros;
       const recargaActual = recarga;
       const esEsta = (prev: PaginaVigente | null): prev is PaginaVigente =>
@@ -224,7 +249,7 @@ export function useInmueblesAdmin(): EstadoPanelInmuebles & AccionesAdminInmuebl
     cargando: !vigente,
     inmuebles: vigente ? pagina.filas : [],
     total: vigente ? pagina.total : null,
-    hayMas: vigente && pagina.cursor !== null,
+    hayMas: vigente && pagina.indice + 1 < (pagina.totalPaginas ?? 0),
     cargandoMas,
     error: vigente ? pagina.error : null,
     errorMas: vigente ? pagina.errorMas : null,
@@ -255,13 +280,13 @@ function quitarFila(pagina: PaginaVigente, id: number): PaginaVigente {
 /** Recoloca la fila en su posición original (rollback del optimismo). */
 function devolverFila(
   pagina: PaginaVigente,
-  inmueble: InmuebleResumen,
+  inmueble: InmuebleAdminResumen,
   indice: number,
 ): PaginaVigente {
   const posicion = indice < 0 || indice > pagina.filas.length ? pagina.filas.length : indice;
   return {
     ...pagina,
     filas: [...pagina.filas.slice(0, posicion), inmueble, ...pagina.filas.slice(posicion)],
-    total: pagina.total === null ? null : pagina.total + 1,
+    total: pagina.total === null ? pagina.total : pagina.total + 1,
   };
 }

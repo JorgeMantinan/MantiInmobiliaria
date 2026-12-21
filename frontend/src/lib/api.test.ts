@@ -129,6 +129,24 @@ describe('apiFetch', () => {
     );
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('con_formdata_envia_el_formulario_sin_content_type_json', async () => {
+    fetchMock.mockResolvedValueOnce(json({ ok: true }));
+    const formData = new FormData();
+    formData.append('file', new File(['bytes'], 'a.webp'));
+
+    const datos = await apiFetch<{ ok: boolean }>('/api/v1/admin/inmuebles/7/media/upload', {
+      method: 'POST',
+      formData,
+    });
+
+    expect(datos).toEqual({ ok: true });
+    const init = fetchMock.mock.calls[0][1];
+    expect(init?.body).toBe(formData);
+    // El boundary lo pone el navegador: fijar Content-Type lo rompería.
+    expect(cabeceras(0)).not.toHaveProperty('Content-Type');
+    expect(init?.credentials).toBe('include');
+  });
 });
 
 describe('refresh', () => {

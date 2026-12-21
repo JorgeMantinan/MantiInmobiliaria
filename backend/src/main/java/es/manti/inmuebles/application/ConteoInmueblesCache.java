@@ -20,8 +20,10 @@ import java.time.Duration;
  * staleness acotada.
  *
  * <p><b>Clave:</b> el propio record {@link InmuebleFiltros}, normalizado en su
- * constructor compacto (precios con escala canónica), así
- * {@code precioMin=100000} y {@code precioMin=100000.00} comparten entrada.</p>
+ * constructor compacto (precios con escala canónica y municipio recortado en
+ * minúsculas), así {@code precioMin=100000} y {@code precioMin=100000.00}
+ * comparten entrada, y {@code "Gijón"}, {@code "GIJÓN"} y {@code " gijón "}
+ * también (revisión PR132).</p>
  *
  * <p><b>Invalidación:</b> explícita y en TODA escritura de inmuebles
  * ({@link GestionInmuebleService}: alta, edición y borrado lógico), siempre

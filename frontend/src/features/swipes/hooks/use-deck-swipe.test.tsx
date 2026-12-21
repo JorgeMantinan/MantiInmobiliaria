@@ -48,6 +48,7 @@ function vivienda(id: number, titulo: string): InmuebleResumen {
     municipio: 'Madrid',
     provincia: 'Madrid',
     imagenUrl: null,
+    totalFotos: 12,
     destacado: false,
     lat: 40.4168,
     lng: -3.7038,
@@ -56,7 +57,13 @@ function vivienda(id: number, titulo: string): InmuebleResumen {
 }
 
 function pagina(content: readonly InmuebleResumen[], nextCursor: string | null): PaginaSwipes {
-  return { content, nextCursor };
+  return {
+    content,
+    page: 0,
+    totalElements: content.length,
+    totalPages: content.length > 0 ? 1 : 0,
+    nextCursor,
+  };
 }
 
 function idsDe(cartas: readonly InmuebleResumen[]): number[] {

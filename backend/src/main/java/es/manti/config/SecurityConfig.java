@@ -1,5 +1,6 @@
 package es.manti.config;
 
+import es.manti.inmuebles.application.MediaProperties;
 import es.manti.shared.config.BodySizeLimitFilter;
 import es.manti.usuarios.api.GoogleOAuth2FailureHandler;
 import es.manti.usuarios.api.GoogleOAuth2SuccessHandler;
@@ -44,9 +45,12 @@ import java.util.List;
  * Cadena de seguridad (Spring Security 7).
  *
  * <ul>
- *   <li>Abiertos: rutas de autenticación, GET de {@code /api/v1/inmuebles}
- *       (portal público, FASE 2), {@code /actuator/health} y springdoc. El
- *       resto de {@code /actuator} (metrics, prometheus...) exige rol ADMIN.</li>
+ *   <li>Abiertos: rutas de autenticación y de restablecimiento de contraseña,
+ *       GET del portal público de inmuebles (FASE 2), consulta pública de
+ *       precios del mercado ({@code /api/v1/mercado}, issue #12), portal
+ *       público de profesionales (catálogo de gremios, solicitud de servicio y
+ *       registro de profesional, FASE 5), {@code /actuator/health} y springdoc.
+ *       El resto de {@code /actuator} (metrics, prometheus...) exige rol ADMIN.</li>
  *   <li>Todo lo demás autenticado con Bearer JWT (resource server) — sin
  *       {@code httpBasic} ni {@code formLogin}.</li>
  *   <li>CORS: allowlist desde {@code ALLOWED_ORIGINS} con credenciales
@@ -59,14 +63,17 @@ import java.util.List;
  *       ventana por par sha256(IP+email) (#10/#5,
  *       {@link AccountRateLimitFilter}).</li>
  *   <li>Límite de tamaño de cuerpo: {@code Content-Length} &gt; 256 KiB → 413
- *       ({@link BodySizeLimitFilter}).</li>
+ *       ({@link BodySizeLimitFilter}), salvo la ruta de upload de la galería
+ *       (#18), que se mide con su propio tope de 512 MB
+ *       ({@code manti.media.max-bytes}).</li>
  * </ul>
  */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
 @EnableConfigurationProperties({AuthProperties.class, CorsProperties.class,
-        PasswordResetProperties.class, LoginProteccionProperties.class, HstsProperties.class})
+        PasswordResetProperties.class, LoginProteccionProperties.class, HstsProperties.class,
+        MediaProperties.class})
 @RequiredArgsConstructor
 public class SecurityConfig {
 
@@ -74,6 +81,7 @@ public class SecurityConfig {
     private final CorsProperties corsProperties;
     private final LoginProteccionProperties loginProteccionProperties;
     private final HstsProperties hstsProperties;
+    private final MediaProperties mediaProperties;
     private final tools.jackson.databind.ObjectMapper objectMapper;
 
     /**
@@ -216,7 +224,10 @@ public class SecurityConfig {
                 // login por cuenta/par (#10/#5). El de cuerpo va PRIMERO: se
                 // rechaza el payload antes de contar el rate limit y antes de
                 // que el filtro de login lea el cuerpo para extraer el email.
-                .addFilterBefore(new BodySizeLimitFilter(), AuthorizationFilter.class)
+                // Su tope amplio (512 MB) sólo lo usa la ruta de upload de la
+                // galería (#18); el resto de la API sigue cortado a 256 KiB.
+                .addFilterBefore(new BodySizeLimitFilter(mediaProperties.maxBytes()),
+                        AuthorizationFilter.class)
                 .addFilterBefore(new CookieEndpointCsrfFilter(), AuthorizationFilter.class)
                 .addFilterBefore(new AuthRateLimitFilter(authProperties), AuthorizationFilter.class)
                 .addFilterBefore(new AccountRateLimitFilter(intentosLogin, loginProteccionProperties,

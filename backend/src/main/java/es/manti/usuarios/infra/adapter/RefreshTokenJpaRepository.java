@@ -6,7 +6,9 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 /** Repositorio Spring Data JPA de la tabla {@code refresh_tokens}. */
 public interface RefreshTokenJpaRepository extends JpaRepository<RefreshToken, Long> {
@@ -32,6 +34,19 @@ public interface RefreshTokenJpaRepository extends JpaRepository<RefreshToken, L
     @Query("UPDATE RefreshToken t SET t.revoked = true, t.updatedAt = CURRENT_TIMESTAMP "
             + "WHERE t.usuario.id = :usuarioId AND t.revoked = false")
     long revocarTodosDeUsuario(@Param("usuarioId") Long usuarioId);
+
+    /**
+     * Issue #16 + #145 — sucesor vivo de la MISMA familia de rotación creado
+     * DESPUÉS de la rotación: es el token que esa rotación emitió. La ventana
+     * de gracia sólo se apoya en un sucesor así — acotado a la familia, un
+     * relogin o un alta de dispositivo posteriores (familia distinta) ya no
+     * cuentan, y una sesión de otro dispositivo anterior a la rotación
+     * tampoco. Cubre el índice parcial {@code idx_refresh_tokens_usuario_activo}
+     * (V12): el filtro empieza por {@code usuario_id}.
+     */
+    boolean existsByUsuarioIdAndFamilyIdAndRevokedFalseAndCreatedAtAfter(Long usuarioId,
+                                                                        UUID familiaId,
+                                                                        Instant creadoDesde);
 
     /**
      * Purga diaria (issue #8): borra los caducados hace más de

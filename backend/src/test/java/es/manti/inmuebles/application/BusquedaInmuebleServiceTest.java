@@ -1,12 +1,18 @@
 package es.manti.inmuebles.application;
 
 import es.manti.inmuebles.domain.EstadoInmueble;
+import es.manti.inmuebles.domain.Inmueble;
 import es.manti.inmuebles.domain.InmuebleCursor;
+import es.manti.inmuebles.domain.InmuebleDatos;
+import es.manti.inmuebles.domain.InmuebleMedia;
+import es.manti.inmuebles.domain.InmuebleMediaRepository;
+import es.manti.inmuebles.domain.InmuebleNoEncontradoException;
 import es.manti.inmuebles.domain.InmuebleOrden;
 import es.manti.inmuebles.domain.InmuebleRepository;
 import es.manti.inmuebles.domain.InmuebleResumen;
 import es.manti.inmuebles.domain.ParametroInvalidoException;
 import es.manti.inmuebles.domain.TipoInmueble;
+import es.manti.inmuebles.domain.TipoMedia;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,6 +22,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -27,13 +35,17 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Unitario del servicio de búsqueda: patrón ILIKE, validación de rangos y
- *  delegación del total a la caché de conteos (issue #27). */
+/** Unitario del servicio de búsqueda: validación de rangos, paginación por
+ *  cursor y delegación del total a la caché de conteos (issue #27). El patrón
+ *  LIKE de municipio se prueba en {@code PatronMunicipioTest} (infra, issue #20). */
 @ExtendWith(MockitoExtension.class)
 class BusquedaInmuebleServiceTest {
 
     @Mock
     private InmuebleRepository repository;
+
+    @Mock
+    private InmuebleMediaRepository media;
 
     @Mock
     private ConteoInmueblesCache conteoCache;
@@ -42,28 +54,7 @@ class BusquedaInmuebleServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new BusquedaInmuebleService(repository, conteoCache);
-    }
-
-    @Test
-    void patronMunicipio_ausenteOVacio_devuelveNull() {
-        assertThat(BusquedaInmuebleService.patronMunicipio(null)).isNull();
-        assertThat(BusquedaInmuebleService.patronMunicipio("   ")).isNull();
-    }
-
-    @Test
-    void patronMunicipio_conValor_loEnvuelveEnComodinesYRecortaEnMinusculas() {
-        // El plegado de mayúsculas se hace en Java: la query usa
-        // LOWER(columna) LIKE ? sin LOWER(:p) (bind JAVA_OBJECT→bytea en null).
-        assertThat(BusquedaInmuebleService.patronMunicipio("  Madrid "))
-                .isEqualTo("%madrid%");
-    }
-
-    @Test
-    void patronMunicipio_escapaLosComodinesDelLike() {
-        // El escape va ANTES del toLowerCase: '!' no se altera al bajar el patrón.
-        assertThat(BusquedaInmuebleService.patronMunicipio("100%_A!"))
-                .isEqualTo("%100!%!_a!!%");
+        service = new BusquedaInmuebleService(repository, media, conteoCache);
     }
 
     // ------------------------------------------------------------------
@@ -123,6 +114,9 @@ class BusquedaInmuebleServiceTest {
         ListadoInmuebles resultado = service.listar(comando(null, null, null, null));
 
         assertThat(resultado.totalElements()).isEqualTo(42L);
+        // Issue #19: la primera página es la 0 y totalPages = ceil(42 / 20).
+        assertThat(resultado.pagina()).isZero();
+        assertThat(resultado.totalPaginas()).isEqualTo(3L);
         assertThat(resultado.contenido()).containsExactly(fila);
         verify(conteoCache).contar(any());
         // El puerto ya no cuenta: sólo la caché (que internamente sí lo haría
@@ -136,12 +130,88 @@ class BusquedaInmuebleServiceTest {
         when(repository.listar(any(), any(), any(InmuebleCursor.class), anyInt()))
                 .thenReturn(List.of(fila));
         String cursor = new InmuebleCursor(InmuebleOrden.CREADO_DESC,
-                Instant.parse("2026-01-01T00:00:00Z"), null, 1L).codificar();
+                Instant.parse("2026-01-01T00:00:00Z"), null, 1L, 2).codificar();
 
         ListadoInmuebles resultado = service.listar(comando(null, null, null, cursor));
 
         assertThat(resultado.totalElements()).isNull();
+        // La página la aporta el cursor y los totales sólo viajan en la primera.
+        assertThat(resultado.pagina()).isEqualTo(2);
+        assertThat(resultado.totalPaginas()).isNull();
         verify(conteoCache, never()).contar(any());
+    }
+
+    @Test
+    void listar_conCursorSiguiente_codificaLaPaginaSiguiente() {
+        List<InmuebleResumen> filas = new java.util.ArrayList<>();
+        for (long id = 1; id <= 21; id++) {
+            filas.add(resumen(id));
+        }
+        when(repository.listar(any(), any(), isNull(), anyInt())).thenReturn(filas);
+
+        ListadoInmuebles resultado = service.listar(comando(null, null, null, null));
+
+        assertThat(resultado.cursorSiguiente()).isNotBlank();
+        InmuebleCursor siguiente = InmuebleCursor.decodificar(
+                resultado.cursorSiguiente(), InmuebleOrden.CREADO_DESC);
+        assertThat(siguiente.pagina()).isEqualTo(1);
+    }
+
+    // ------------------------------------------------------------------
+    // Galería (issue #18): recuento agrupado por página y detalle con media
+    // ------------------------------------------------------------------
+
+    @Test
+    void listar_pintaTotalFotosDesdeElRecuentoAgrupado() {
+        InmuebleResumen fila = resumen(1L);
+        when(repository.listar(any(), any(), isNull(), anyInt())).thenReturn(List.of(fila));
+        // UNA query agrupada por página: el mapa sólo trae los ids con galería.
+        when(media.contarPorInmueble(List.of(1L))).thenReturn(Map.of(1L, 7));
+
+        ListadoInmuebles resultado = service.listar(comando(null, null, null, null));
+
+        assertThat(resultado.fotos()).containsEntry(1L, 7).doesNotContainKey(2L);
+        verify(media).contarPorInmueble(List.of(1L));
+    }
+
+    @Test
+    void listar_paginaVacia_noPideRecuentoDeGaleria() {
+        when(repository.listar(any(), any(), isNull(), anyInt())).thenReturn(List.of());
+
+        ListadoInmuebles resultado = service.listar(comando(null, null, null, null));
+
+        assertThat(resultado.fotos()).isEmpty();
+        verify(media, never()).contarPorInmueble(any());
+    }
+
+    @Test
+    void detalle_devuelveElAnuncioYSuGaleria() {
+        Inmueble inmueble = Inmueble.nuevo(datos());
+        InmuebleMedia foto = InmuebleMedia.nuevo(inmueble.getId(), TipoMedia.FOTO,
+                "/media/inmuebles/1/01.webp", (short) 1, "Fachada");
+        when(repository.porId(1L)).thenReturn(Optional.of(inmueble));
+        when(media.listarPorInmueble(1L)).thenReturn(List.of(foto));
+
+        DetalleInmueble detalle = service.detalle(1L);
+
+        assertThat(detalle.inmueble()).isSameAs(inmueble);
+        assertThat(detalle.media()).containsExactly(foto);
+    }
+
+    @Test
+    void detalle_inexistente_lanzaNoEncontrado() {
+        when(repository.porId(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.detalle(99L))
+                .isInstanceOf(InmuebleNoEncontradoException.class);
+        verify(media, never()).listarPorInmueble(any());
+    }
+
+    private static InmuebleDatos datos() {
+        return new InmuebleDatos("Piso", "Descripcion", new BigDecimal("200000"), 90,
+                (short) 3, (short) 1, TipoInmueble.PISO, EstadoInmueble.VENTA,
+                "Calle 1", "28001", "Madrid", "Madrid", 40.4, -3.7,
+                "https://picsum.photos/seed/it/800/600", false);
     }
 
     private static InmuebleResumen resumen(long id) {

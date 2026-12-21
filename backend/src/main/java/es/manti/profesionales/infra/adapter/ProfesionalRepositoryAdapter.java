@@ -4,6 +4,8 @@ import es.manti.profesionales.domain.EstadoProfesional;
 import es.manti.profesionales.domain.Profesional;
 import es.manti.profesionales.domain.ProfesionalRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
@@ -60,10 +62,17 @@ public class ProfesionalRepositoryAdapter implements ProfesionalRepository {
     }
 
     @Override
-    public List<Profesional> porEstado(EstadoProfesional estado) {
+    public List<Profesional> porEstado(EstadoProfesional estado, int pagina, int tamano) {
+        // OFFSET sólo aquí (listado admin): la Pageable aporta LIMIT + OFFSET.
+        Pageable paginado = PageRequest.of(pagina, tamano);
         return estado == null
-                ? jpaRepository.findAllByOrderByCreadoEnDesc()
-                : jpaRepository.findByEstadoOrderByCreadoEnDesc(estado);
+                ? jpaRepository.listar(paginado)
+                : jpaRepository.listarPorEstado(estado, paginado);
+    }
+
+    @Override
+    public long contar(EstadoProfesional estado) {
+        return estado == null ? jpaRepository.count() : jpaRepository.countByEstado(estado);
     }
 
     @Override

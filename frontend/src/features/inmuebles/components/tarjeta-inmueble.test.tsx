@@ -22,6 +22,7 @@ const INMUEBLE: InmuebleResumen = {
   municipio: 'Madrid',
   provincia: 'Madrid',
   imagenUrl: 'https://picsum.photos/seed/inm7/800/600',
+  totalFotos: 12,
   destacado: true,
   lat: 40.4168,
   lng: -3.7038,
@@ -44,6 +45,25 @@ describe('TarjetaInmueble', () => {
     expect(screen.getByText('245.000 €')).toBeInTheDocument();
     expect(screen.getByText('96 m² · 3 hab. · 1 baño')).toBeInTheDocument();
     expect(screen.getByText('Madrid')).toBeInTheDocument();
+  });
+
+  it('muestra_el_badge_de_fotos_junto_a_los_otras_etiquetas', () => {
+    render(<TarjetaInmueble inmueble={INMUEBLE} />);
+
+    expect(screen.getByText('12 fotos')).toBeInTheDocument();
+  });
+
+  it('con_una_sola_foto_usa_el_singular_y_nunca_1_fotos', () => {
+    render(<TarjetaInmueble inmueble={{ ...INMUEBLE, totalFotos: 1 }} />);
+
+    expect(screen.getByText('1 foto')).toBeInTheDocument();
+    expect(screen.queryByText('1 fotos')).not.toBeInTheDocument();
+  });
+
+  it('con_totalFotos_cero_no_pinta_el_badge_de_fotos', () => {
+    render(<TarjetaInmueble inmueble={{ ...INMUEBLE, totalFotos: 0 }} />);
+
+    expect(screen.queryByText(/\d+ fotos/)).not.toBeInTheDocument();
   });
 
   it('apunta_a_la_ficha_con_un_enlace_y_saca_el_tile_del_proveedor', () => {

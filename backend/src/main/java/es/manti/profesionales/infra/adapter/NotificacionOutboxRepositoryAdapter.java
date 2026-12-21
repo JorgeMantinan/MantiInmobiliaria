@@ -1,5 +1,6 @@
 package es.manti.profesionales.infra.adapter;
 
+import es.manti.profesionales.domain.CanalNotificacion;
 import es.manti.profesionales.domain.EstadoNotificacion;
 import es.manti.profesionales.domain.NotificacionOutbox;
 import es.manti.profesionales.domain.NotificacionOutboxRepository;
@@ -8,7 +9,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Adaptador JPA del puerto {@link NotificacionOutboxRepository}.
@@ -35,8 +38,15 @@ public class NotificacionOutboxRepositoryAdapter implements NotificacionOutboxRe
     }
 
     @Override
-    public List<NotificacionOutbox> pendientes(int lote) {
-        return jpaRepository.pendientes(EstadoNotificacion.PENDIENTE, PageRequest.of(0, lote));
+    public List<NotificacionOutbox> pendientes(CanalNotificacion canal, int lote, Instant desde,
+                                               int topePorOrigen) {
+        return jpaRepository.pendientes(canal, EstadoNotificacion.PENDIENTE, desde, topePorOrigen,
+                PageRequest.of(0, lote));
+    }
+
+    @Override
+    public Map<String, Long> enviadasPorOrigen(Instant desde, Collection<String> origenes) {
+        return jpaRepository.enviadasPorOrigen(desde, origenes);
     }
 
     @Override
@@ -51,5 +61,15 @@ public class NotificacionOutboxRepositoryAdapter implements NotificacionOutboxRe
                 ? EstadoNotificacion.FALLIDA
                 : EstadoNotificacion.PENDIENTE;
         jpaRepository.marcarFalla(id, estado, (short) intentos, ultimoError);
+    }
+
+    @Override
+    public void marcarEspera(Long id, String ultimoError) {
+        jpaRepository.marcarEspera(id, ultimoError);
+    }
+
+    @Override
+    public long enviadasDesde(Instant desde) {
+        return jpaRepository.enviadasDesde(desde);
     }
 }

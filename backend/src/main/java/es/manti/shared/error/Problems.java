@@ -1,8 +1,10 @@
 package es.manti.shared.error;
 
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
 import java.util.List;
@@ -18,6 +20,7 @@ import java.util.Map;
  * importe dominio de ningún módulo</b> (regla ArchUnit
  * {@code shared no depende de ..domain..}).</p>
  */
+@Slf4j
 public final class Problems {
 
     /** Mismo prefijo de tipo que usa {@link ProblemResponseWriter} (RFC 9457). */
@@ -38,8 +41,47 @@ public final class Problems {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(status, detail);
         pd.setTitle(title);
         pd.setType(URI.create(PROBLEMS_BASE + typeSlug));
-        pd.setInstance(URI.create(request.getRequestURI()));
+        URI instancia = instanciaSegura(request);
+        if (instancia != null) {
+            pd.setInstance(instancia);
+        }
         return pd;
+    }
+
+    /**
+     * {@code instance} de la RFC 9457 a partir de la ruta cruda de la petición.
+     *
+     * <p>{@code request.getRequestURI()} puede contener caracteres ilegales
+     * para {@link URI#create} — {@code |}, espacios, {@code %} malformado...
+     * que la firewall admite (sólo bloquea {@code ;}, {@code //}, {@code ..}...).
+     * Si se dejara {@code URI.create} a secas, el PROPIO manejador de errores
+     * lanzaría {@link IllegalArgumentException} y ocultaría el problema
+     * original tras un 500 sin cuerpo (review PR #4, issue #14).</p>
+     *
+     * <p>Se intenta la ruta tal cual; si no parsea, se percent-codifican los
+     * caracteres reservados. {@code instance} es opcional en RFC 9457, así que
+     * como último recurso se omite en vez de reventar.</p>
+     *
+     * <p>Los caracteres NO-ASCII ({@code ñ}, {@code é}, CJK) no hacen fallar a
+     * {@code URI.create} —sólo los ilegales ASCII—, pero una referencia URI
+     * debe ser ASCII, así que se pasan por {@link URI#toASCIIString()}
+     * ({@code /api/v1/rutañ} → {@code /api/v1/ruta%C3%B1}).</p>
+     */
+    private static URI instanciaSegura(HttpServletRequest request) {
+        String ruta = request.getRequestURI();
+        URI uri;
+        try {
+            uri = URI.create(ruta);
+        } catch (IllegalArgumentException caracteres) {
+            try {
+                return UriComponentsBuilder.fromPath(ruta).build().encode().toUri();
+            } catch (RuntimeException imposible) {
+                log.debug("No se pudo construir el instance del ProblemDetail para {}", ruta);
+                return null;
+            }
+        }
+        String ascii = uri.toASCIIString();
+        return ascii.equals(ruta) ? uri : URI.create(ascii);
     }
 
     /** Añade la lista de errores campo/mensaje que espera la API ({@code errors[]}). */

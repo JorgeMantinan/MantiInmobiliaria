@@ -2,6 +2,9 @@ package es.manti.usuarios.application;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -94,6 +97,69 @@ class AuthPropertiesValidacionTest {
     @Test
     void sinPrefijoHost_noExigeSecureNiPath() {
         assertThatCode(() -> conCookieHost("refresh_token", "/api/v1/auth", false).validarConfiguracion())
+                .doesNotThrowAnyException();
+    }
+
+    // ------------------------------------------------------------------
+    // toString enmascarado del secreto (issue #66): un Jwt logueado por
+    // cualquier motivo (diagnóstico, error de binding) no puede filtrar la
+    // clave HS256 — mismo criterio que NotificacionesProperties.
+    // ------------------------------------------------------------------
+
+    @Test
+    void jwt_toString_noFiltraElSecreto() {
+        AuthProperties.Jwt jwt = new AuthProperties.Jwt(
+                "secreto-super-largo-no-debe-filtrarse", Duration.ofMinutes(15), Duration.ofDays(7),
+                Duration.ofSeconds(15));
+
+        String texto = jwt.toString();
+
+        assertThat(texto).doesNotContain("secreto-super-largo-no-debe-filtrarse");
+        assertThat(texto).contains("secret=***");
+        assertThat(texto).contains("accessTokenTtl=PT15M");
+    }
+
+    @Test
+    void jwt_toString_conSecretoAusente_noRevienta() {
+        AuthProperties.Jwt sinSecreto = new AuthProperties.Jwt(null, null, null, null);
+
+        assertThat(sinSecreto.toString()).contains("secret=null");
+    }
+
+    // ------------------------------------------------------------------
+    // Ventana de gracia del refresh (issue #16): el fail-fast impide que un
+    // typo de variable de entorno deje una ventana de replay amplia.
+    // ------------------------------------------------------------------
+
+    private static AuthProperties conGracia(Duration ventana) {
+        return new AuthProperties(
+                new AuthProperties.Jwt("secreto-de-prueba", Duration.ofMinutes(15),
+                        Duration.ofDays(7), ventana),
+                new AuthProperties.Cookie("refresh_token", "/api/v1/auth", "Lax", false),
+                null,
+                null);
+    }
+
+    @Test
+    void gracia_negativa_fallaAlArrancar() {
+        assertThatThrownBy(() -> conGracia(Duration.ofSeconds(-1)).validarConfiguracion())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("refresh-grace-window");
+    }
+
+    @Test
+    void gracia_deMasDeUnMinuto_fallaAlArrancar() {
+        assertThatThrownBy(() -> conGracia(Duration.ofMinutes(5)).validarConfiguracion())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("PT1M");
+    }
+
+    @Test
+    void gracia_deUnMinuto_oCero_esValida() {
+        assertThatCode(() -> conGracia(Duration.ofSeconds(60)).validarConfiguracion())
+                .doesNotThrowAnyException();
+        // 0 desactiva la gracia (comportamiento previo al issue #16).
+        assertThatCode(() -> conGracia(Duration.ZERO).validarConfiguracion())
                 .doesNotThrowAnyException();
     }
 }

@@ -2,9 +2,9 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { FilaInmueble } from '@/features/backoffice/components/fila-inmueble';
-import type { InmuebleResumen } from '@/features/inmuebles/types';
+import type { InmuebleAdminResumen } from '@/features/backoffice/types';
 
-const piso: InmuebleResumen = {
+const piso: InmuebleAdminResumen = {
   id: 12,
   titulo: 'Piso céntrico con ascensor',
   precio: 245000,
@@ -16,10 +16,12 @@ const piso: InmuebleResumen = {
   municipio: 'Madrid',
   provincia: 'Madrid',
   imagenUrl: null,
+  totalFotos: 4,
   destacado: true,
   lat: 40.4168,
   lng: -3.7038,
   createdAt: '2026-10-01T10:00:00Z',
+  eliminadoEn: null,
 };
 
 describe('FilaInmueble — borrado en dos pasos', () => {
@@ -72,5 +74,20 @@ describe('FilaInmueble — borrado en dos pasos', () => {
     render(<FilaInmueble inmueble={piso} ocupado={true} onEliminar={vi.fn()} />);
 
     expect(screen.getByRole('button', { name: 'Eliminar' })).toBeDisabled();
+  });
+});
+
+describe('FilaInmueble — fila eliminada (auditoría, issues #21/#79)', () => {
+  const borrado: InmuebleAdminResumen = { ...piso, eliminadoEn: '2026-11-02T09:30:00Z' };
+
+  it('muestra_el_badge_y_la_fecha_sin_acciones_de_escritura', () => {
+    render(<FilaInmueble inmueble={borrado} ocupado={false} onEliminar={vi.fn()} />);
+
+    expect(screen.getByText('Eliminado')).toBeInTheDocument();
+    expect(screen.getByText(/fuera del portal/)).toBeInTheDocument();
+    // Sin Editar ni Eliminar: el backend respondería 404/409 sobre un borrado.
+    expect(screen.queryByRole('link', { name: 'Editar' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Eliminar' })).not.toBeInTheDocument();
+    expect(vi.fn()).not.toHaveBeenCalled();
   });
 });

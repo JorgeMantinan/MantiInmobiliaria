@@ -22,6 +22,15 @@ npm run dev | npm run lint | npm run build
 
 # Infra
 docker compose up -d | docker compose down
+
+# Puesta en marcha local COMPLETA y rápida (DB + backend8080 + web3000 en
+# producción, procesos desprendidos; sólo lo que no esté ya corriendo)
+powershell -ExecutionPolicy Bypass -File scripts\arrancar-local.ps1
+powershell -ExecutionPolicy Bypass -File scripts\parar-local.ps1
+
+# Fotos locales de las viviendas (IA local ComfyUI; resumible, sólo genera lo
+# que falta en frontend/public/media/)
+node scripts/generar-media-inmuebles.mjs
 ```
 
 **Windows (importante)**: cada sesión de shell nueva arranca con PATH antiguo. Antes de usar `java`, `gh` o `mvnw`:

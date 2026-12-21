@@ -31,7 +31,11 @@ export type AltaProfesional = Readonly<{
   gremios: readonly string[];
 }>;
 
-export type AltaCreada = Readonly<{ id: number; estado: 'PENDIENTE' }>;
+/**
+ * Respuesta del alta de profesional (issue #46 del backend): SIEMPRE la
+ * misma, exista o no el email — por eso no lleva `id` ni `estado`.
+ */
+export type AltaRegistro = Readonly<{ mensaje: string }>;
 
 /**
  * Catálogo de RESERVA: los 12 oficios sembrados en

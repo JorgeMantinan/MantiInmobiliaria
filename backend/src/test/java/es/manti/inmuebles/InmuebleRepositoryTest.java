@@ -18,7 +18,6 @@ import org.springframework.test.context.ActiveProfiles;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,7 +47,7 @@ class InmuebleRepositoryTest {
         String municipio = municipioPrueba();
         Inmueble primero = crear(municipio, "it-uno", "100000");
         Inmueble segundo = crear(municipio, "it-dos", "200000");
-        InmuebleFiltros soloMunicipio = new InmuebleFiltros(null, null, patron(municipio),
+        InmuebleFiltros soloMunicipio = new InmuebleFiltros(null, null, municipio,
                 null, null, null, null);
 
         List<InmuebleResumen> filas = repository.listar(
@@ -61,7 +60,7 @@ class InmuebleRepositoryTest {
     @Test
     void listar_porPrecioAsc_devuelveOrdenAscendenteYDesempataPorId() {
         String municipio = municipioPrueba();
-        InmuebleFiltros soloMunicipio = new InmuebleFiltros(null, null, patron(municipio),
+        InmuebleFiltros soloMunicipio = new InmuebleFiltros(null, null, municipio,
                 null, null, null, null);
         Inmueble alto = crear(municipio, "it-alto", "300000");
         Inmueble bajo = crear(municipio, "it-bajo", "100000");
@@ -77,7 +76,7 @@ class InmuebleRepositoryTest {
     @Test
     void listar_porPrecioDesc_devuelveOrdenDescendente() {
         String municipio = municipioPrueba();
-        InmuebleFiltros soloMunicipio = new InmuebleFiltros(null, null, patron(municipio),
+        InmuebleFiltros soloMunicipio = new InmuebleFiltros(null, null, municipio,
                 null, null, null, null);
         Inmueble alto = crear(municipio, "it-alto", "300000");
         Inmueble bajo = crear(municipio, "it-bajo", "100000");
@@ -102,7 +101,7 @@ class InmuebleRepositoryTest {
         crear(municipio, "it-no-destacado", "250000", EstadoInmueble.VENTA, TipoInmueble.PISO, (short) 3, false);
 
         InmuebleFiltros filtros = new InmuebleFiltros(EstadoInmueble.VENTA, TipoInmueble.PISO,
-                patron(municipio), null, new BigDecimal("300000"), (short) 2, true);
+                municipio, null, new BigDecimal("300000"), (short) 2, true);
         List<InmuebleResumen> filas = repository.listar(filtros, InmuebleOrden.CREADO_DESC, null, 10);
 
         assertThat(filas).extracting(InmuebleResumen::id).containsExactly(coincide.getId());
@@ -129,26 +128,62 @@ class InmuebleRepositoryTest {
 
     @Test
     void listar_porMunicipioParcial_esCaseInsensitive() {
-        // Contrato de InmuebleFiltros: el patrón viaja ya en minúsculas (lo
-        // plega la capa de aplicación) y la columna conserva su caso original:
-        // LOWER(col) LIKE patrón sigue casando con entradas en mayúsculas.
+        // Contrato de InmuebleFiltros: el municipio se normaliza en el
+        // constructor (issue #20 + revisión PR132) y el plegado a minúsculas
+        // del PATRÓN lo hace infra (PatronMunicipio.de); la columna conserva
+        // su caso original, así que LOWER(col) LIKE patrón sigue casando con
+        // entradas en mayúsculas.
         String municipio = municipioPrueba();
         Inmueble creado = crear(municipio, "it-casa", "150000");
 
         List<InmuebleResumen> minusculas = repository.listar(
-                new InmuebleFiltros(null, null, patron(municipio.toUpperCase()),
+                new InmuebleFiltros(null, null, municipio.toUpperCase(),
                         null, null, null, null),
                 InmuebleOrden.CREADO_DESC, null, 10);
 
         assertThat(minusculas).extracting(InmuebleResumen::id).containsExactly(creado.getId());
-        assertThat(repository.contar(new InmuebleFiltros(null, null, "%no-existe-xyz%",
+        assertThat(repository.contar(new InmuebleFiltros(null, null, "no-existe-xyz",
                 null, null, null, null))).isZero();
+    }
+
+    /**
+     * End-to-end del {@code ESCAPE '!'} de la query (issue #20, revisión
+     * PR132): los comodines que introduce el usuario son LITERALES. Sin la
+     * cláusula, {@code 100%_A} casaría con {@code 100XYZA} y un {@code %}
+     * suelto casaría con TODO el padrón.
+     */
+    @Test
+    void filtrar_porMunicipioConComodines_noLosActuaComoComodin() {
+        Inmueble literal = crear("It-100%_A", "it-literal", "100000");
+        Inmueble cebo = crear("It-100XYZA", "it-cebo", "100000");
+        Inmueble conAdmiracion = crear("It-Villa!Real", "it-adm", "100000");
+        Inmueble normal = crear("It-normal", "it-normal", "100000");
+
+        // `100%_A` sólo casa con el literal: sin ESCAPE casaría con `100XYZA`
+        assertThat(idsFiltrando("100%_A"))
+                .contains(literal.getId())
+                .doesNotContain(cebo.getId());
+        // `%` suelto sólo casa con la fila que lleva un `%` literal
+        assertThat(idsFiltrando("%"))
+                .contains(literal.getId())
+                .doesNotContain(cebo.getId(), conAdmiracion.getId(), normal.getId());
+        // `!` es el PROPIO carácter de escape: debe casar con el literal
+        assertThat(idsFiltrando("Villa!Real")).contains(conAdmiracion.getId());
+        // Control: un municipio sin comodines sigue comportándose igual
+        assertThat(idsFiltrando("normal")).contains(normal.getId());
+    }
+
+    private List<Long> idsFiltrando(String municipio) {
+        InmuebleFiltros filtros = new InmuebleFiltros(null, null, municipio,
+                null, null, null, null);
+        return repository.listar(filtros, InmuebleOrden.CREADO_DESC, null, 10)
+                .stream().map(InmuebleResumen::id).toList();
     }
 
     @Test
     void listar_y_porId_excluyenLosInmueblesEliminados() {
         String municipio = municipioPrueba();
-        InmuebleFiltros soloMunicipio = new InmuebleFiltros(null, null, patron(municipio),
+        InmuebleFiltros soloMunicipio = new InmuebleFiltros(null, null, municipio,
                 null, null, null, null);
         Inmueble vigente = crear(municipio, "it-vigente", "100000");
         Inmueble borrado = crear(municipio, "it-borrado", "100000");
@@ -169,7 +204,7 @@ class InmuebleRepositoryTest {
     @Test
     void listar_conCursor_keysetNoSeSolapaNiOmiteFilas() {
         String municipio = municipioPrueba();
-        InmuebleFiltros filtros = new InmuebleFiltros(null, null, patron(municipio),
+        InmuebleFiltros filtros = new InmuebleFiltros(null, null, municipio,
                 null, null, null, null);
         for (int i = 1; i <= 5; i++) {
             crear(municipio, "it-" + i, String.valueOf(100000 + i * 1000));
@@ -178,10 +213,10 @@ class InmuebleRepositoryTest {
         List<InmuebleResumen> pagina1 = repository.listar(filtros, InmuebleOrden.CREADO_DESC, null, 2);
         InmuebleResumen ultima = pagina1.get(pagina1.size() - 1);
         List<InmuebleResumen> pagina2 = repository.listar(filtros, InmuebleOrden.CREADO_DESC,
-                new InmuebleCursor(InmuebleOrden.CREADO_DESC, ultima.createdAt(), null, ultima.id()), 2);
+                new InmuebleCursor(InmuebleOrden.CREADO_DESC, ultima.createdAt(), null, ultima.id(), 1), 2);
         InmuebleResumen ultima2 = pagina2.get(pagina2.size() - 1);
         List<InmuebleResumen> pagina3 = repository.listar(filtros, InmuebleOrden.CREADO_DESC,
-                new InmuebleCursor(InmuebleOrden.CREADO_DESC, ultima2.createdAt(), null, ultima2.id()), 2);
+                new InmuebleCursor(InmuebleOrden.CREADO_DESC, ultima2.createdAt(), null, ultima2.id(), 2), 2);
 
         assertThat(pagina1).hasSize(2);
         assertThat(pagina2).hasSize(2);
@@ -193,22 +228,42 @@ class InmuebleRepositoryTest {
         assertThat(ids).hasSize(5).doesNotHaveDuplicates();
     }
 
+    /** Issue #19: el keyset del orden {@code createdAt,asc} (más antiguo primero). */
+    @Test
+    void listar_conCursorCreadoAsc_keysetNoSeSolapaNiOmiteFilas() {
+        String municipio = municipioPrueba();
+        InmuebleFiltros filtros = new InmuebleFiltros(null, null, municipio,
+                null, null, null, null);
+        for (int i = 1; i <= 5; i++) {
+            crear(municipio, "it-" + i, String.valueOf(100000 + i * 1000));
+        }
+
+        List<InmuebleResumen> pagina1 = repository.listar(filtros, InmuebleOrden.CREADO_ASC, null, 2);
+        InmuebleResumen ultima = pagina1.get(pagina1.size() - 1);
+        List<InmuebleResumen> pagina2 = repository.listar(filtros, InmuebleOrden.CREADO_ASC,
+                new InmuebleCursor(InmuebleOrden.CREADO_ASC, ultima.createdAt(), null, ultima.id(), 1), 2);
+        InmuebleResumen ultima2 = pagina2.get(pagina2.size() - 1);
+        List<InmuebleResumen> pagina3 = repository.listar(filtros, InmuebleOrden.CREADO_ASC,
+                new InmuebleCursor(InmuebleOrden.CREADO_ASC, ultima2.createdAt(), null, ultima2.id(), 2), 2);
+
+        assertThat(pagina1).hasSize(2);
+        assertThat(pagina2).hasSize(2);
+        assertThat(pagina3).hasSize(1);
+        List<Long> ids = new java.util.ArrayList<>();
+        pagina1.forEach(f -> ids.add(f.id()));
+        pagina2.forEach(f -> ids.add(f.id()));
+        pagina3.forEach(f -> ids.add(f.id()));
+        assertThat(ids).hasSize(5).doesNotHaveDuplicates();
+        // En orden ascendente el id más bajo (el más antiguo) viene primero.
+        assertThat(ids).isSorted();
+    }
+
     // ------------------------------------------------------------------
     // Fixtures
     // ------------------------------------------------------------------
 
     private String municipioPrueba() {
         return "It-" + UUID.randomUUID().toString().substring(0, 8);
-    }
-
-    /**
-     * El patrón de municipio viaja ya en minúsculas (contrato de
-     * {@code InmuebleFiltros}): el plegado de mayúsculas lo hace la capa de
-     * aplicación ({@code BusquedaInmuebleService.patronMunicipio}), no
-     * {@code LOWER(:p)} en la query (bind JAVA_OBJECT→bytea con parámetro nulo).
-     */
-    private static String patron(String municipio) {
-        return "%" + municipio.toLowerCase(Locale.ROOT) + "%";
     }
 
     private Inmueble crear(String municipio, String titulo, String precio) {

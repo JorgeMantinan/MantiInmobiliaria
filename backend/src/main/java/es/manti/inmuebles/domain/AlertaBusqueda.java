@@ -28,8 +28,9 @@ import java.time.Instant;
  * y sólo se avisa de lo que entre DESPUÉS.</p>
  *
  * <p>Los filtros viven en columnas tipadas (misma semántica que los query
- * params de {@code GET /api/v1/inmuebles}); el patrón de municipio se construye
- * al evaluar, en {@code application} — el dominio no depende de la aplicación.</p>
+ * params de {@code GET /api/v1/inmuebles}); el municipio se guarda CRUDO y el
+ * patrón LIKE lo construye infra al evaluar la alerta — ni el dominio ni la
+ * aplicación tocan sintaxis SQL (issue #20).</p>
  */
 @Entity
 @Table(name = "alertas_busqueda")

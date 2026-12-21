@@ -1,9 +1,58 @@
 /**
  * Tipos del backoffice, derivados EXACTOS de los DTO Java de los módulos
  * `profesionales` (`ProfesionalAdminResponse`, `ProfesionalEstadoResponse` y
- * `SolicitudAdminResponse`) e `inmuebles` (`InmuebleRequest`).
+ * `SolicitudAdminResponse`) e `inmuebles` (`InmuebleRequest`,
+ * `InmuebleAdminSummary` y `CursorPage`).
  */
-import type { EstadoInmueble, TipoInmueble } from '@/features/inmuebles/types';
+import type {
+  EstadoInmueble,
+  InmuebleResumen,
+  TipoInmueble,
+  TipoMedia,
+} from '@/features/inmuebles/types';
+
+/**
+ * Filtros enlazables del listado admin de inmuebles (issues #21 y #79):
+ * subconjunto de la URL que entiende `GET /api/v1/admin/inmuebles`.
+ */
+export type FiltrosAdmin = Readonly<{
+  estado?: EstadoInmueble;
+  municipio?: string;
+  destacado?: boolean;
+  /** Incluye también los borrados lógicos (auditoría de borrados). */
+  incluyeEliminados?: boolean;
+}>;
+
+/**
+ * `InmuebleAdminSummary` del backend: el resumen público (`InmuebleResumen`)
+ * MÁS `eliminadoEn`, el campo que hace auditable el soft-delete y que la API
+ * pública jamás expone (issues #21 y #79).
+ */
+export type InmuebleAdminResumen = InmuebleResumen &
+  Readonly<{
+    /** Fecha del borrado lógico (ISO-8601); null si sigue vigente. */
+    eliminadoEn: string | null;
+  }>;
+
+/**
+ * `CursorPage<T>` del backend (issues #19 y #150): página OFFSET de un
+ * listado del backoffice. `nextCursor` es SIEMPRE null aquí (el cursor es
+ * de los listados públicos).
+ */
+export type PaginaAdmin<T> = Readonly<{
+  content: readonly T[];
+  /** Índice de la página (0-based) devuelta por el backend. */
+  page: number;
+  /** Total de filas del filtro: SIEMPRE presente en el listado admin. */
+  totalElements: number;
+  /** `ceil(totalElements / size)`. */
+  totalPages: number | null;
+  /** Siempre null: el backoffice pagina por OFFSET, no por cursor. */
+  nextCursor: string | null;
+}>;
+
+/** `CursorPage<InmuebleAdminSummary>`: página OFFSET del listado admin. */
+export type PaginaAdminInmuebles = PaginaAdmin<InmuebleAdminResumen>;
 
 /**
  * `InmuebleRequest` del backend (POST/PUT de `/api/v1/admin/inmuebles`).
@@ -29,6 +78,24 @@ export type InmuebleEnvio = Readonly<{
   lng: number;
   imagenUrl: string | null;
   destacado: boolean;
+}>;
+
+/**
+ * `POST /api/v1/admin/inmuebles/{id}/media` (`MediaRequest`): alta de una fila
+ * de galería. La `ruta` DEBE empezar por `/media/` (validado también en el
+ * cliente); `orden` y `titulo` los asigna el backend si no viajan.
+ */
+export type MediaEnvio = Readonly<{
+  tipo: TipoMedia;
+  ruta: string;
+  orden?: number;
+  titulo?: string | null;
+}>;
+
+/** `PATCH /api/v1/admin/inmuebles/{id}/media/{mediaId}`: sólo campos editables. */
+export type MediaEdicion = Readonly<{
+  orden?: number;
+  titulo?: string | null;
 }>;
 
 /** Estados del alta de un profesional (`EstadoProfesional` del backend). */

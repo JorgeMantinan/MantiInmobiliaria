@@ -1,8 +1,10 @@
 package es.manti.profesionales.api.dto;
 
+import es.manti.profesionales.application.ListadoAdminSolicitudes;
 import es.manti.profesionales.application.NuevaSolicitudCommand;
 import es.manti.profesionales.application.SolicitudResumen;
 import es.manti.profesionales.domain.Solicitud;
+import es.manti.shared.pagination.CursorPage;
 import org.mapstruct.Mapper;
 import org.mapstruct.ReportingPolicy;
 
@@ -23,4 +25,13 @@ public interface SolicitudMapper {
     SolicitudAdminResponse toAdminResponse(SolicitudResumen resumen);
 
     List<SolicitudAdminResponse> toAdminResponseList(List<SolicitudResumen> resumenes);
+
+    /**
+     * Envelope del listado del backoffice: OFFSET (sin cursor), con los totales
+     * SIEMPRE presentes y {@code nextCursor} en null (issue #150).
+     */
+    default CursorPage<SolicitudAdminResponse> toAdminPage(ListadoAdminSolicitudes listado) {
+        return new CursorPage<>(toAdminResponseList(listado.filas()), listado.pagina(),
+                listado.totalElements(), listado.totalPaginas(), null);
+    }
 }

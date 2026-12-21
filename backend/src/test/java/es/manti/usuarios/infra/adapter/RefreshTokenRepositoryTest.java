@@ -28,6 +28,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li>{@code revocarTodosDeUsuario} con {@code CURRENT_TIMESTAMP}: un UPDATE
  *       por JPQL no dispara {@code @UpdateTimestamp}, así que la revocación en
  *       masa dejaba {@code updated_at} en la fecha del login original.</li>
+ *   <li>issue #145 — {@code family_id}: la condición 3 de la ventana de gracia
+ *       sólo cuenta el sucesor vivo de la MISMA familia, y el DEFAULT de la
+ *       columna da una familia distinta por fila a los INSERT sin ella
+ *       (semántica del backfill de V16).</li>
  * </ul>
  *
  * <p>Contra la BD real del perfil de test (manti_test), con datos propios y
@@ -98,7 +102,7 @@ class RefreshTokenRepositoryTest {
     /** Segunda pasada: sólo cuenta los que seguían activos y sigue idempotente. */
     @Test
     void revocarTodosDeUsuario_conAlgunoYaRevocado_noLosVuelveAContar() {
-        String activo = insertarToken("activo");
+        insertarToken("activo");
         String yaRevocado = insertarToken("ya-revocado");
         jdbc.update("UPDATE refresh_tokens SET revoked = true WHERE token_hash = ?", yaRevocado);
 
@@ -108,19 +112,95 @@ class RefreshTokenRepositoryTest {
         assertThat(contarRevocados()).isEqualTo(2);
     }
 
+    /**
+     * Issue #145 — condición 3 de la ventana de gracia: sólo cuenta el
+     * sucesor vivo de la MISMA familia y creado DESPUÉS de la rotación; una
+     * familia distinta (relogin/otro dispositivo) o un token anterior al
+     * corte cronológico no activan la gracia.
+     */
+    @Test
+    void existeTokenActivoDeFamilia_soloCuentaLosDeLaMismaFamiliaYPosteriores() {
+        UUID familia = UUID.randomUUID();
+        UUID familiaAjena = UUID.randomUUID();
+        insertarToken("de-la-familia", familia);
+        insertarToken("familia-ajena", familiaAjena);
+        Instant haceUnMinuto = Instant.now().minusSeconds(60);
+
+        assertThat(repository.existeTokenActivoDeFamilia(usuarioId(), familia, haceUnMinuto))
+                .as("el sucesor vivo de la familia sí cuenta")
+                .isTrue();
+        assertThat(repository.existeTokenActivoDeFamilia(usuarioId(), familiaAjena, haceUnMinuto))
+                .as("la otra familia del usuario sí tiene token activo: el false de una familia "
+                        + "desconocida diagnostica family_id, no ausencia de filas")
+                .isTrue();
+        assertThat(repository.existeTokenActivoDeFamilia(usuarioId(), UUID.randomUUID(),
+                haceUnMinuto))
+                .as("una familia sin tokens activos NO cuenta")
+                .isFalse();
+        assertThat(repository.existeTokenActivoDeFamilia(usuarioId(), familia,
+                Instant.now().plusSeconds(60)))
+                .as("un token creado ANTES del corte cronológico NO cuenta (PR #137)")
+                .isFalse();
+    }
+
+    /**
+     * Issue #145 / V16 — los INSERT sin {@code family_id} (fixtures legados)
+     * reciben su familia del DEFAULT de la columna, y es UNA POR FILA: esa es
+     * la semántica del backfill de la migración (cada token preexistente
+     * arranca como familia propia para que su primera rotación posterior ya
+     * herede familia).
+     */
+    @Test
+    void insertarTokenSinFamily_cadaFilaRecibeLaSuyaPorElDefault() {
+        String primero = insertarToken("sin-familia-1");
+        String segundo = insertarToken("sin-familia-2");
+
+        UUID familiaUno = familiaDe(primero);
+        UUID familiaDos = familiaDe(segundo);
+
+        assertThat(familiaUno).as("el DEFAULT rellena family_id").isNotNull();
+        assertThat(familiaDos).as("el DEFAULT rellena family_id").isNotNull();
+        assertThat(familiaUno)
+                .as("gen_random_uuid() da una familia distinta por fila (backfill V16)")
+                .isNotEqualTo(familiaDos);
+    }
+
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
 
     private String insertarToken(String marca) {
-        String base = (marca + "-" + UUID.randomUUID()).replace("-", "");
-        String tokenHash = (base + base).substring(0, 64);
+        String tokenHash = generarHash(marca);
         jdbc.update("""
                         INSERT INTO refresh_tokens (token_hash, usuario_id, expires_at, revoked)
                         VALUES (?, (SELECT id FROM usuarios WHERE email = ?), ?::timestamptz, false)
                         """,
                 tokenHash, email, Instant.now().plus(Duration.ofDays(5)).toString());
         return tokenHash;
+    }
+
+    /** Inserta un token SÍ con familia explícita (para los tests de la gracia). */
+    private String insertarToken(String marca, UUID familia) {
+        String tokenHash = generarHash(marca);
+        jdbc.update("""
+                        INSERT INTO refresh_tokens
+                            (token_hash, usuario_id, expires_at, revoked, family_id)
+                        VALUES (?, (SELECT id FROM usuarios WHERE email = ?), ?::timestamptz,
+                                false, ?)
+                        """,
+                tokenHash, email, Instant.now().plus(Duration.ofDays(5)).toString(), familia);
+        return tokenHash;
+    }
+
+    private String generarHash(String marca) {
+        String base = (marca + "-" + UUID.randomUUID()).replace("-", "");
+        return (base + base).substring(0, 64);
+    }
+
+    private UUID familiaDe(String tokenHash) {
+        return jdbc.queryForObject(
+                "SELECT family_id FROM refresh_tokens WHERE token_hash = ?", UUID.class,
+                tokenHash);
     }
 
     private long usuarioId() {

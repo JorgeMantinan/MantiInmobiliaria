@@ -44,6 +44,7 @@ const DETALLE: InmuebleDetalle = {
   destacado: true,
   createdAt: '2026-01-01T10:00:00Z',
   updatedAt: '2026-01-02T10:00:00Z',
+  media: [],
 };
 
 const DETALLE_CON_CODIGO_INE: InmuebleDetalle = { ...DETALLE, codigoIne: '28079' };

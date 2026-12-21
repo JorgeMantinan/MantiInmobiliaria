@@ -1,10 +1,10 @@
 package es.manti.swipes.api;
 
+import es.manti.inmuebles.api.dto.InmuebleSummary;
+import es.manti.shared.pagination.CursorPage;
 import es.manti.swipes.api.dto.SwipeMapper;
-import es.manti.swipes.api.dto.SwipePage;
 import es.manti.swipes.api.dto.SwipeRequest;
 import es.manti.swipes.api.dto.SwipeResponse;
-import es.manti.swipes.application.ListadoSwipe;
 import es.manti.swipes.application.SwipeResultado;
 import es.manti.swipes.application.SwipeService;
 import es.manti.swipes.domain.SesionInvalidaException;
@@ -104,7 +104,7 @@ public class SwipeController {
             @ApiResponse(responseCode = "429", description = "Demasiadas peticiones (rate limit por IP; "
                     + "comentario del issue #17)",
                     content = @Content(schema = @Schema(implementation = ProblemDetail.class)))})
-    public ResponseEntity<SwipePage> deck(
+    public ResponseEntity<CursorPage<InmuebleSummary>> deck(
             @Parameter(description = "Cursor opaco de la página anterior (base64); ausente en la primera página")
             @RequestParam(required = false) String cursor,
             @Parameter(description = "Tamaño de página, 1..50 (20 por defecto)")
@@ -129,7 +129,7 @@ public class SwipeController {
             @ApiResponse(responseCode = "429", description = "Demasiadas peticiones (rate limit por IP; "
                     + "comentario del issue #17)",
                     content = @Content(schema = @Schema(implementation = ProblemDetail.class)))})
-    public ResponseEntity<SwipePage> favoritos(
+    public ResponseEntity<CursorPage<InmuebleSummary>> favoritos(
             @Parameter(description = "Cursor opaco de la página anterior (base64); ausente en la primera página")
             @RequestParam(required = false) String cursor,
             @Parameter(description = "Tamaño de página, 1..50 (20 por defecto)")

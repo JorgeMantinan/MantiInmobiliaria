@@ -3,6 +3,7 @@ package es.manti.inmuebles.application;
 import es.manti.inmuebles.domain.Inmueble;
 import es.manti.inmuebles.domain.InmuebleCursor;
 import es.manti.inmuebles.domain.InmuebleFiltros;
+import es.manti.inmuebles.domain.InmuebleMediaRepository;
 import es.manti.inmuebles.domain.InmuebleNoEncontradoException;
 import es.manti.inmuebles.domain.InmuebleOrden;
 import es.manti.inmuebles.domain.InmuebleRepository;
@@ -14,13 +15,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 
 /**
  * Casos de uso de LECTURA pública de inmuebles: listado con filtros y
- * paginación por cursor (keyset) y detalle. Sin N+1: el listado va sobre
- * proyecciones ligeras ({@link InmuebleResumen}) y no toca colecciones ni
- * usuarios.
+ * paginación por cursor (keyset) y detalle con su galería. Sin N+1: el listado
+ * va sobre proyecciones ligeras ({@link InmuebleResumen}) y el totalFotos de
+ * cada página sale de UNA query agrupada sobre {@code inmueble_media}.
  */
 @Slf4j
 @Service
@@ -30,6 +31,7 @@ public class BusquedaInmuebleService {
     static final int LIMITE_MAXIMO = 50;
 
     private final InmuebleRepository repository;
+    private final InmuebleMediaRepository media;
     private final ConteoInmueblesCache conteoCache;
 
     /**
@@ -48,7 +50,7 @@ public class BusquedaInmuebleService {
         InmuebleFiltros filtros = new InmuebleFiltros(
                 comando.estado(),
                 comando.tipo(),
-                patronMunicipio(comando.municipio()),
+                comando.municipio(),
                 comando.precioMin(),
                 comando.precioMax(),
                 comando.habitacionesMin(),
@@ -60,22 +62,36 @@ public class BusquedaInmuebleService {
         List<InmuebleResumen> contenido = hayMasPaginas
                 ? List.copyOf(candidatas.subList(0, limite))
                 : candidatas;
+        int pagina = cursor == null ? 0 : cursor.pagina();
         String cursorSiguiente = hayMasPaginas
-                ? codificarCursor(orden, contenido.get(contenido.size() - 1))
+                ? codificarCursor(orden, contenido.get(contenido.size() - 1), pagina + 1)
                 : null;
         // El total sólo se pide en la primera página y pasa por la caché
         // Caffeine (issue #27): misma clave de filtros = COUNT una sola vez
         // hasta TTL o escritura de inmueble; el contrato no cambia.
         Long totalElements = cursor == null ? conteoCache.contar(filtros) : null;
-        log.debug("Listado de inmuebles: {} filas, orden {}, hayMas={}",
-                contenido.size(), orden, hayMasPaginas);
-        return new ListadoInmuebles(contenido, cursorSiguiente, totalElements);
+        Long totalPaginas = totalElements == null
+                ? null
+                : (totalElements + limite - 1) / limite;
+        // Galería de la página en UNA query agrupada (sin N+1): sólo se piden
+        // los ids que acaban de llegar y los que no tienen filas no aparecen
+        // en el mapa (el mapper les pinta totalFotos = 0).
+        List<Long> ids = contenido.stream().map(InmuebleResumen::id).toList();
+        Map<Long, Integer> fotos = ids.isEmpty() ? Map.of() : media.contarPorInmueble(ids);
+        log.debug("Listado de inmuebles: {} filas, página {}, orden {}, hayMas={}",
+                contenido.size(), pagina, orden, hayMasPaginas);
+        return new ListadoInmuebles(contenido, pagina, cursorSiguiente, totalElements,
+                totalPaginas, fotos);
     }
 
-    /** Detalle completo; 404 si no existe o si está eliminado. */
+    /**
+     * Detalle completo con su galería (dos queries: anuncio + media ordenado
+     * por {@code orden}); 404 si no existe o si está eliminado.
+     */
     @Transactional(readOnly = true)
-    public Inmueble detalle(Long id) {
-        return repository.porId(id).orElseThrow(() -> new InmuebleNoEncontradoException(id));
+    public DetalleInmueble detalle(Long id) {
+        Inmueble inmueble = repository.porId(id).orElseThrow(() -> new InmuebleNoEncontradoException(id));
+        return new DetalleInmueble(inmueble, media.listarPorInmueble(id));
     }
 
     /**
@@ -100,27 +116,12 @@ public class BusquedaInmuebleService {
         }
     }
 
-    /**
-     * Patrón para {@code LOWER(municipio) LIKE ? ESCAPE '!'}: recorta, escapa los
-     * comodines del LIKE y envuelve en {@code %}; el plegado de mayúsculas se
-     * hace AQUÍ ({@code toLowerCase}) y no con {@code LOWER(:p)} en la query:
-     * Hibernate no infiere el tipo JDBC de un parámetro dentro de una función y
-     * lo bindea como {@code JAVA_OBJECT} (null → bytea en pgjdbc), lo que
-     * rompía el listado sin filtros con {@code function lower(bytea) does not
-     * exist}. El escape va antes porque {@code toLowerCase} no altera {@code '!'}.
-     */
-    static String patronMunicipio(String municipio) {
-        if (municipio == null || municipio.isBlank()) {
-            return null;
-        }
-        String limpio = municipio.trim();
-        String escapado = limpio.replace("!", "!!").replace("%", "!%").replace("_", "!_");
-        return "%" + escapado.toLowerCase(Locale.ROOT) + "%";
-    }
-
-    private static String codificarCursor(InmuebleOrden orden, InmuebleResumen ultima) {
+    private static String codificarCursor(InmuebleOrden orden, InmuebleResumen ultima,
+                                          int paginaSiguiente) {
         return orden.porPrecio()
-                ? new InmuebleCursor(orden, null, ultima.precio(), ultima.id()).codificar()
-                : new InmuebleCursor(orden, ultima.createdAt(), null, ultima.id()).codificar();
+                ? new InmuebleCursor(orden, null, ultima.precio(), ultima.id(), paginaSiguiente)
+                        .codificar()
+                : new InmuebleCursor(orden, ultima.createdAt(), null, ultima.id(), paginaSiguiente)
+                        .codificar();
     }
 }

@@ -18,11 +18,11 @@ test('home muestra destacados reales', async ({ page }) => {
   await expect(tarjetas.first()).toBeVisible();
   await expect(tarjetas.first().getByText(/€/).first()).toBeVisible();
 
-  // La foto del destacado se sirve por https (FotoInmueble sólo pinta <img>
-  // con URL https segura; el fallback no tiene src).
+  // La foto del destacado viene de la API: ruta local /media/ (galería con
+  // fotos generadas en local) o https (legacy); el fallback no tiene src.
   const foto = page.locator('section[aria-labelledby="titulo-destacados"] img').first();
   await expect(foto).toBeVisible();
-  await expect(foto).toHaveAttribute('src', /^https:\/\//);
+  await expect(foto).toHaveAttribute('src', /^(https:\/\/|\/media\/)/);
 });
 
 test('listado filtra y navega a la ficha', async ({ page }) => {

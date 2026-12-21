@@ -100,6 +100,14 @@ manti:
     # ni envía nada aunque se le llame a mano. Si un test quiere probar el
     # envío, lo activa con @SpringBootTest(properties=...).
     enabled: false
+    # Tope global por hora (issue #44) MUY alto en la suite: nunca debe
+    # cortar envíos de otros tests; las clases dedicadas lo bajan con
+    # @SpringBootTest(properties=...).
+    tope-por-hora: 100000
+    # Tope por IP origen (issue #143) MUY alto en la suite, por el mismo
+    # motivo: los tests MockMvc comparten 127.0.0.1. La clase dedicada lo
+    # baja con @SpringBootTest(properties=...).
+    tope-por-origen: 100000
     telegram:
       bot-token: ${TELEGRAM_BOT_TOKEN:}
       chat-id: ${TELEGRAM_CHAT_ID:}
@@ -107,3 +115,7 @@ manti:
       api-key: ${BREVO_API_KEY:}
       from-email: no-reply@manti.test
       from-name: MantiInmobiliaria
+  media:
+    # Los tests de upload escriben SIEMPRE en target/ (gitignored): nunca en
+    # frontend/public/media, que es el directorio real del portal (issue #18).
+    directorio: target/media-test

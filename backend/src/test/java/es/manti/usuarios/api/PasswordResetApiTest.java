@@ -1,11 +1,17 @@
 package es.manti.usuarios.api;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import es.manti.shared.notificaciones.EmailNotificadorPort;
 import es.manti.shared.notificaciones.NotificacionException;
+import es.manti.usuarios.application.PasswordResetService;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -21,7 +27,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -181,6 +186,38 @@ class PasswordResetApiTest {
         assertThat(conCuenta.getResponse().getContentAsString()).isEmpty();
     }
 
+    /**
+     * Issue #45 — el debug del "cuenta inexistente" no debe dejar el email
+     * completo en el log (sólo la máscara {@code n***@dominio}).
+     */
+    @Test
+    void forgot_conEmailInexistente_elLogNoContieneElEmailCompleto() throws Exception {
+        String email = "no-existe-" + UUID.randomUUID() + "@example.com";
+        Logger logger = (Logger) LoggerFactory.getLogger(PasswordResetService.class);
+        Level nivelAnterior = logger.getLevel();
+        ListAppender<ILoggingEvent> registro = new ListAppender<>();
+        registro.start();
+        logger.setLevel(Level.DEBUG);
+        logger.addAppender(registro);
+        try {
+            mockMvc.perform(post(FORGOT)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"email":"%s"}
+                                    """.formatted(email)))
+                    .andExpect(status().isAccepted());
+
+            assertThat(registro.list)
+                    .extracting(ILoggingEvent::getFormattedMessage)
+                    .isNotEmpty()
+                    .anySatisfy(mensaje -> assertThat(mensaje).contains("cuenta inexistente"))
+                    .allSatisfy(mensaje -> assertThat(mensaje).doesNotContain(email));
+        } finally {
+            logger.detachAppender(registro);
+            logger.setLevel(nivelAnterior);
+        }
+    }
+
     /** El proveedor de email caído no cambia la respuesta: sigue siendo 202. */
     @Test
     void forgot_conFallaDelProveedorDeEmail_devuelveIgual202() throws Exception {
@@ -267,6 +304,52 @@ class PasswordResetApiTest {
                 .andExpect(status().isUnauthorized());
 
         // …ni el anterior (rotado, pero revocado por la familia completa).
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .cookie(familia.original())
+                        .header("X-Requested-With", "XMLHttpRequest"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    /**
+     * Issue #145 — el residuo del PR #137 ya NO existe: tras un reset y un
+     * relogin RÁPIDO, la sesión nueva nace en OTRA {@code family_id}, así que
+     * NO cuenta como sucesor de la rotación replayada y la ventana de gracia
+     * DENIEGA. El reuso fuera de gracia cierra la familia completa y devuelve
+     * 401 (antes de family_id este test asertaba 200: cualquier sesión creada
+     * tras la rotación valía como sucesor y el replay se perdonaba).
+     */
+    @Test
+    void reset_yReloginRapido_replayDelTokenRotado_enLaVentana_devuelve401() throws Exception {
+        String email = emailNuevo();
+        // A rota a B (rotated_at = T0) y B queda activa, ambas en la familia F1.
+        CookieFamily familia = registrarYRefrescar(email);
+
+        // Reset de contraseña: revoca TODA la familia (A y B).
+        String token = pedirEnlace(email);
+        mockMvc.perform(post(RESET)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"token":"%s","password":"%s"}
+                                """.formatted(token, PASSWORD_NUEVA)))
+                .andExpect(status().isNoContent());
+
+        // Relogin inmediato: emite C en una familia NUEVA (F2), creado
+        // después de T0 y activo — pero ya no es sucesor de A.
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","password":"%s"}
+                                """.formatted(email, PASSWORD_NUEVA)))
+                .andExpect(status().isOk());
+        assertThat(jdbc.queryForList(
+                "SELECT DISTINCT family_id FROM refresh_tokens "
+                        + "WHERE usuario_id = (SELECT id FROM usuarios WHERE email = ?)",
+                UUID.class, email))
+                .as("el relogin abre una familia NUEVA: F1 (A y B) y F2 (C)")
+                .hasSize(2);
+
+        // Replay de A dentro de la ventana: la familia F1 no tiene sucesor
+        // vivo (C es de F2) → la gracia deniega y el reuso cierra la sesión.
         mockMvc.perform(post("/api/v1/auth/refresh")
                         .cookie(familia.original())
                         .header("X-Requested-With", "XMLHttpRequest"))

@@ -29,6 +29,7 @@ const DESTACADO: InmuebleResumen = {
   municipio: 'Pozuelo de Alarcón',
   provincia: 'Madrid',
   imagenUrl: null,
+  totalFotos: 0,
   destacado: true,
   lat: 40.435,
   lng: -3.81,
