@@ -1,7 +1,7 @@
 package es.manti.usuarios.application;
 
+import es.manti.shared.notificaciones.Emails;
 import es.manti.usuarios.domain.CredencialesInvalidasException;
-import es.manti.usuarios.domain.EmailYaRegistradoException;
 import es.manti.usuarios.domain.PasswordComprometidoException;
 import es.manti.usuarios.domain.PasswordComprometidoPort;
 import es.manti.usuarios.domain.Rol;
@@ -9,11 +9,14 @@ import es.manti.usuarios.domain.Usuario;
 import es.manti.usuarios.domain.UsuarioInactivoException;
 import es.manti.usuarios.domain.UsuarioNoEncontradoException;
 import es.manti.usuarios.domain.UsuarioRepository;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.SQLException;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Function;
@@ -34,8 +37,8 @@ import java.util.function.Function;
  *   <li><b>BCrypt sin transacción</b>: {@code encode}/{@code matches} corren
  *       con ninguna transacción activa (el hash dummy sigue garantizando el
  *       anti-timing);</li>
- *   <li><b>escritura en transacción NUEVA</b>: alta de usuario + emisión de la
- *       sesión vía {@link TransactionTemplate} (registro) o vía
+ *   <li><b>escritura en transacción NUEVA</b>: alta de usuario vía
+ *       {@link TransactionTemplate} (registro) o emisión de la sesión vía
  *       {@link RefreshTokenService#emitir}, ya {@code @Transactional} (login).</li>
  * </ol>
  * <p>El comportamiento visible es idéntico: mismos códigos, mismos mensajes,
@@ -46,6 +49,7 @@ import java.util.function.Function;
  * desactivada en la ventana entre la lectura y el token, y el claim
  * {@code rol} del JWT es el de la fila fresca.</p>
  */
+@Slf4j
 @Service
 public class AuthService {
 
@@ -57,12 +61,22 @@ public class AuthService {
     private final PasswordComprometidoPort passwordComprometido;
 
     /**
-     * Transacción de escritura del registro: alta de usuario + emisión de la
-     * sesión en UNA sola transacción (atómica) y NUNCA abierta mientras se
-     * calcula BCrypt. Sólo se usa fuera de transacción, así que con la
-     * propagación por defecto ({@code REQUIRED}) siempre crea una nueva.
+     * Transacción de escritura del registro: sólo el alta de usuario, y
+     * NUNCA abierta mientras se calcula BCrypt. Sólo se usa fuera de
+     * transacción, así que con la propagación por defecto ({@code REQUIRED})
+     * siempre crea una nueva.
      */
     private final TransactionTemplate transaccion;
+
+    /**
+     * Constraint UNIQUE del email (migración V1) y SQLSTATE de
+     * {@code unique_violation} (clase 23 de PostgreSQL), para reconocer la
+     * carrera del alta sin confundirla con otras violaciones de integridad.
+     */
+    private static final String CONSTRAINT_EMAIL = "uq_usuarios_email";
+
+    /** SQLSTATE {@code unique_violation}: idéntico venga de donde venga. */
+    private static final String SQLSTATE_DUPLICADO = "23505";
 
     /**
      * Hash BCrypt de un password inexistente, precalculado UNA sola vez al
@@ -91,41 +105,84 @@ public class AuthService {
     }
 
     /**
-     * Registra un usuario email/password y devuelve su sesión (auto-login).
+     * Registra un usuario email/password (caso de uso SIN sesión).
+     *
+     * <p><b>Anti-enumeración (deuda técnica #4).</b> Un email ya dado de alta
+     * NO es un error: el alta se omite y el caso de uso termina normal, de
+     * modo que el controller responde el MISMO 202 exista o no la cuenta y el
+     * endpoint deja de ser un oráculo de emails (antes devolvía 409). El
+     * patrón replica el del registro de profesionales (PR #133):</p>
+     * <ol>
+     *   <li>las validaciones de negocio (400, p.ej. contraseña pwned de
+     *       HIBP) ocurren ANTES de mirar el email, para que un 400 tampoco
+     *       dependa de si el email ya estaba registrado;</li>
+     *   <li>el {@code encode} BCrypt corre ANTES de la comprobación de
+     *       duplicado: los dos caminos pagan el mismo coste de CPU y son
+     *       indistinguibles también por tiempo de respuesta;</li>
+     *   <li>la carrera entre la comprobación y el INSERT se captura FUERA de
+     *       la transacción y responde exactamente igual que un duplicado
+     *       visto (por nombre de constraint o por SQLSTATE 23505).</li>
+     * </ol>
      *
      * <p>SIN {@code @Transactional} en el método: el {@code encode} BCrypt
-     * (60-150 ms de CPU) se calcula ANTES de abrir transacción; sólo el alta y
-     * la emisión de la sesión entran en la transacción nueva
-     * ({@link TransactionTemplate}), que siguen siendo atómicas entre sí.</p>
-     *
-     * <p><b>Password pwned (issue #10).</b> ANTES de BCrypt se consulta el
-     * puerto {@link PasswordComprometidoPort} (HIBP, fail open): una
-     * contraseña filtrada se rechaza con 400 y NUNCA llega a guardarse. El
-     * orden respecto al 409 de email existe se mantiene (mismo contrato).</p>
+     * (60-150 ms de CPU) se calcula ANTES de abrir transacción; sólo el alta
+     * entra en la transacción nueva ({@link TransactionTemplate}).</p>
      */
-    public AuthResult registrar(RegistroCommand comando) {
+    public void registrar(RegistroCommand comando) {
         String email = normalizarEmail(comando.email());
-        if (usuarios.existsByEmail(email)) {
-            throw new EmailYaRegistradoException();
-        }
         if (passwordComprometido.estaComprometido(comando.password())) {
             throw new PasswordComprometidoException();
         }
         String passwordHash = passwordEncoder.encode(comando.password());
-        return transaccion.execute(estado -> {
-            Usuario usuario = new Usuario();
-            usuario.setEmail(email);
-            usuario.setNombre(comando.nombre().trim());
-            usuario.setPasswordHash(passwordHash);
-            usuario.setRol(Rol.USER);
-            usuario.setActivo(true);
-            // emailVerificado queda a false (default de la columna V5): una
-            // cuenta local sin verificar NO acepta vínculo Google (guard en
-            // Usuario.vincularGoogle). El flujo de verificación de email es un
-            // follow-up documentado en el PR.
-            usuarios.save(usuario);
-            return emitirSesion(usuario);
-        });
+        if (usuarios.existsByEmail(email)) {
+            log.debug("Registro de usuario repetido: alta omitida ({})",
+                    Emails.mascarar(email));
+            return;
+        }
+        try {
+            transaccion.executeWithoutResult(estado -> {
+                Usuario usuario = new Usuario();
+                usuario.setEmail(email);
+                usuario.setNombre(comando.nombre().trim());
+                usuario.setPasswordHash(passwordHash);
+                usuario.setRol(Rol.USER);
+                usuario.setActivo(true);
+                // emailVerificado queda a false (default de la columna V5): una
+                // cuenta local sin verificar NO acepta vínculo Google (guard en
+                // Usuario.vincularGoogle). El flujo de verificación de email es un
+                // follow-up documentado en el PR.
+                usuarios.save(usuario);
+            });
+        } catch (DataIntegrityViolationException carrera) {
+            if (!esEmailDuplicado(carrera)) {
+                // Otra constraint (CHECK, FK...): NO es un duplicado, se
+                // propaga y el advice global responde 409 genérico de
+                // integridad — nunca un 409 de "email ya registrado".
+                throw carrera;
+            }
+            // Otra petición ganó la ventana existsByEmail/INSERT: mismo
+            // resultado que el duplicado normal, sin 409 distinguible.
+            log.debug("Registro de usuario en carrera con alta existente ({})",
+                    Emails.mascarar(email));
+        }
+    }
+
+    /**
+     * ¿El choque fue la UNIQUE del email (migración V1) y no otra constraint?
+     * Por el nombre de la constraint O por el SQLSTATE 23505 recorriendo la
+     * cadena de causas: el código de clase es estable aunque cambie el nombre.
+     */
+    private static boolean esEmailDuplicado(DataIntegrityViolationException carrera) {
+        for (Throwable causa = carrera; causa != null; causa = causa.getCause()) {
+            String mensaje = causa.getMessage();
+            if (mensaje != null && mensaje.contains(CONSTRAINT_EMAIL)) {
+                return true;
+            }
+            if (causa instanceof SQLException sql && SQLSTATE_DUPLICADO.equals(sql.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -186,7 +243,7 @@ public class AuthService {
     }
 
     /**
-     * Emite la sesión de un login/registro/Google: el refresh abre una
+     * Emite la sesión de un login o de un flujo Google: el refresh abre una
      * familia de rotación <b>NUEVA</b> (issue #145).
      */
     private AuthResult emitirSesion(Usuario usuario) {
@@ -217,10 +274,10 @@ public class AuthService {
      * {@link UsuarioNoEncontradoException} (404) — y el claim {@code rol} del
      * JWT sale siempre de la fila fresca, no de una copia ya cacheada.</p>
      *
-     * <p>En registro/refresh/canjear el usuario ya está gestionado en la
-     * transacción en curso ({@code REQUIRED} la une), así que la relectura no
-     * cuesta SQL; sólo el login paga un SELECT por clave primaria. Al entrar
-     * en transacción aquí, {@link RefreshTokenService#emitir} se une a ella:
+     * <p>En refresh/canjear el usuario ya está gestionado en la transacción
+     * en curso ({@code REQUIRED} la une), así que la relectura no cuesta SQL;
+     * sólo el login paga un SELECT por clave primaria. Al entrar en
+     * transacción aquí, {@link RefreshTokenService#emitir} se une a ella:
      * relectura, token y refresh se emiten de forma atómica.</p>
      */
     private AuthResult emitirSesion(Usuario usuario, Function<Usuario, String> emisionDeRefresh) {

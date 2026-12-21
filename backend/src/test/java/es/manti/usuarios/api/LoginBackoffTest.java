@@ -201,7 +201,7 @@ class LoginBackoffTest {
                         .content("""
                                 {"nombre":"Ana Test","email":"%s","password":"%s"}
                                 """.formatted(email, PASSWORD)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isAccepted());
         return email;
     }
 
