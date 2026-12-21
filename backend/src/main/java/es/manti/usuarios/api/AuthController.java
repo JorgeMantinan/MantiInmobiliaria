@@ -91,6 +91,10 @@ public class AuthController {
             @ApiResponse(responseCode = "400", description = "Validación fallida o contraseña "
                     + "comprometida en filtraciones públicas (ProblemDetail)",
                     content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
+            @ApiResponse(responseCode = "409", description = "Conflicto de integridad ajeno al "
+                    + "email (no depende de su existencia; nunca revela si el email estaba "
+                    + "registrado)",
+                    content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
             @ApiResponse(responseCode = "429", description = "Demasiados intentos (rate limit)",
                     content = @Content(schema = @Schema(implementation = ProblemDetail.class)))})
     public ResponseEntity<RegistroResponse> registrar(@Valid @RequestBody RegistroRequest request) {

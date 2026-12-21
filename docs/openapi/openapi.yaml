@@ -389,6 +389,13 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Conflicto de integridad ajeno al email (no depende de su existencia;
+            nunca revela si el email estaba registrado)
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
         "429":
           description: Demasiados intentos (rate limit)
           headers:

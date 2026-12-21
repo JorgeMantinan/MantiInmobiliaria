@@ -209,21 +209,29 @@ class RegistroAntiEnumeracionApiTest {
     }
 
     // ------------------------------------------------------------------
-    // Documentación (springdoc): el contrato YA no tiene 409 ni 201
+    // Documentación (springdoc): el contrato YA no tiene 201 ni un 409 de
+    // "email ya registrado"; sólo queda el 409 genérico de integridad
     // ------------------------------------------------------------------
 
     @Test
-    void apiDocs_registro_documenta202Sin409Ni201() throws Exception {
-        mockMvc.perform(get("/v3/api-docs"))
+    void apiDocs_registro_documenta202Y409GenericoSin409DeEmail() throws Exception {
+        MvcResult resultado = mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(
                         "$.paths['/api/v1/auth/register'].post.responses['202']").exists())
                 .andExpect(jsonPath(
-                        "$.paths['/api/v1/auth/register'].post.responses['409']")
-                        .doesNotExist())
+                        "$.paths['/api/v1/auth/register'].post.responses['409']").exists())
                 .andExpect(jsonPath(
                         "$.paths['/api/v1/auth/register'].post.responses['201']")
-                        .doesNotExist());
+                        .doesNotExist())
+                .andReturn();
+
+        String descripcion409 = JsonPath.read(resultado.getResponse().getContentAsString(),
+                "$.paths['/api/v1/auth/register'].post.responses['409'].description");
+        assertThat(descripcion409)
+                .as("el 409 documentado es el genérico de integridad, nunca el de email ya registrado")
+                .doesNotContainIgnoringCase("ya está registrado")
+                .doesNotContainIgnoringCase("email ya");
     }
 
     // ------------------------------------------------------------------

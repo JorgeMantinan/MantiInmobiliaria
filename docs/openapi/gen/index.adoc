@@ -861,6 +861,11 @@ El password se comprueba contra las filtraciones públicas de Have I Been Pwned 
 |  <<ProblemDetail>>
 
 
+| 409
+| Conflicto de integridad ajeno al email (no depende de su existencia; nunca revela si el email estaba registrado)
+|  <<ProblemDetail>>
+
+
 | 429
 | Demasiados intentos (rate limit)
 |  <<ProblemDetail>>
