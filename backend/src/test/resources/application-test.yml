@@ -13,6 +13,16 @@ spring:
   # desde cero. Overrides por entorno: TEST_DB_URL / TEST_DB_USER /
   # TEST_DB_PASSWORD y TEST_ADMIN_URL / TEST_ADMIN_USER / TEST_ADMIN_PASSWORD
   # (CI apunta a localhost:5432; los defaults son el docker-compose en 5433).
+  #
+  # Aislamiento por worktree (agentes en paralelo): con la variable de entorno
+  # MANTI_TEST_DB_SUFFIX (propiedad manti.test.db.suffix) la base pasa a ser
+  # manti_test + sufijo, p. ej. -wt1 -> manti_test_wt1, y la suite de ese
+  # worktree deja de compartir datos con la de otro. La reescribe el
+  # ContextCustomizer (TestDatabaseContextCustomizerFactory) ANTES de crear el
+  # DataSource; la BD nueva la crea y migra la propia suite (bootstrap +
+  # Flyway). SIN la variable el valor es exactamente el de siempre (manti_test);
+  # en CI solo el job backend define MANTI_TEST_DB_SUFFIX=-wt1, a proposito,
+  # para ejercitar este wiring en cada PR.
   # ---------------------------------------------------------------------------
   flyway:
     # La BD manti_test arranca SIEMPRE vacía y Flyway migra V1..Vn desde cero,

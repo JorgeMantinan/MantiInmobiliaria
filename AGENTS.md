@@ -39,6 +39,21 @@ $env:Path = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';'
 $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\<jdk-25.x>'   # ver carpeta real
 ```
 
+## Tests en paralelo (worktrees): BD propia por agente
+
+Si otros agentes corren `verify` al mismo tiempo, cada worktree debe usar **su propia BD de tests** con la variable `MANTI_TEST_DB_SUFFIX` (si no, todos comparten `manti_test`: "too many connection slots" y datos borrados por otro):
+
+```powershell
+# RECOMENDADO: una sola línea; la variable vive en el MISMO proceso que el verify
+$env:MANTI_TEST_DB_SUFFIX='-wt1' ; cd backend ; .\mvnw.cmd verify   # -> BD manti_test_wt1
+
+# Alternativa: el script con -Comando. SIN -Comando la variable NO persiste
+# (-File lanza un proceso hijo): sólo imprime la BD calculada.
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\entorno-test.ps1 -Suffix -wt1 -Comando 'cd backend; .\mvnw.cmd verify'
+```
+
+Sin la variable **nada cambia** (BD clásica `manti_test`; en CI sólo el job `backend` la define, `-wt1`, para ejercitar el wiring). La BD nueva la crea y migra la propia suite; el sufijo admite máx. 52 caracteres. Detalle y reglas en la skill `testing` ("agentes en paralelo").
+
 ## Estructura
 
 ```
