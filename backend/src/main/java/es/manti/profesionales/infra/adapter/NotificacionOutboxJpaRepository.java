@@ -108,4 +108,41 @@ public interface NotificacionOutboxJpaRepository extends JpaRepository<Notificac
      */
     @Query("SELECT COUNT(f) FROM NotificacionOutbox f WHERE f.enviadoEn >= :desde")
     long enviadasDesde(@Param("desde") Instant desde);
+
+    /**
+     * Barrido de retención del outbox: sólo filas TERMINADAS y antiguas.
+     *
+     * <p><b>ENVIADA se ancla en el ENVÍO REAL</b>, no en la creación:
+     * {@code COALESCE(enviado_en, creado_en)}. Una fila creada hace 40 días
+     * que sólo se envió hoy no puede salir en ESTA pasada — borrarla de
+     * inmediato dejaría la ventana de 1 h ({@code enviado_en >= now()-1h},
+     * que es lo que cuenta el tope global por hora) sin su fila y
+     * <b>infracuentaría</b> el tope. La retención, por tanto, son 30 días
+     * desde el envío real; el {@code COALESCE} sólo cubre la defensa de
+     * filas anteriores a que {@code enviado_en} se rellenara siempre.
+     * {@code FALLIDA} sigue por {@code creado_en}: nunca se envió, así que
+     * no hay envío que anclar.</p>
+     *
+     * <p><b>FALLIDA conserva el doble</b> ({@code dias × 2}): su
+     * {@code ultimo_error} es el único rastro diagnóstico y la tabla no
+     * tiene columna de actualización que acote su frescura. Las
+     * <b>PENDIENTE</b> no entran en el filtro: siguen en cola (o esperando
+     * cuota, que también se guarda como PENDIENTE) y borrarlas perdería el
+     * envío.</p>
+     *
+     * <p>Nativa para usar {@code now()} del servidor (el mismo reloj que
+     * escriben {@code creado_en}/{@code enviado_en}) y para expresar
+     * {@code make_interval}. El barrido se apoya en
+     * {@code idx_outbox_terminal} (migración V18, parcial sobre las filas
+     * terminales).</p>
+     */
+    @Modifying
+    @Query(value = """
+            DELETE FROM notificaciones_outbox
+            WHERE (estado = 'ENVIADA'
+                   AND COALESCE(enviado_en, creado_en) < now() - make_interval(days => :dias))
+               OR (estado = 'FALLIDA'
+                   AND creado_en < now() - make_interval(days => :dias * 2))
+            """, nativeQuery = true)
+    int purgarTerminadas(@Param("dias") int dias);
 }

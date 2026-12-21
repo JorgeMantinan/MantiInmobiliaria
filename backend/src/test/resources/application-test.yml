@@ -96,9 +96,10 @@ manti:
     # de manti.notificaciones.enabled y manti.purgas.enabled.
     enabled: false
   purgas:
-    # El job de purga de refresh_tokens (issue #8) NO existe en test: ninguna
-    # tarea programada puede borrar filas mientras corren los tests. La acción
-    # se prueba llamando a RefreshTokenPurgaService.purgar() a mano.
+    # Los jobs de purga (refresh_tokens #8, claves de idempotencia #48 y
+    # outbox con su origen_ip) NO existen en test: ninguna tarea programada
+    # puede borrar filas mientras corren las suites. La acción se prueba
+    # llamando a cada PurgaService.purgar() a mano.
     enabled: false
   alertas:
     # El job de alertas (issue #96) TAMPOCO existe en test: ninguna tarea

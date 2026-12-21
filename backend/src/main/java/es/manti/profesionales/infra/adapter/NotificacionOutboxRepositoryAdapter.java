@@ -72,4 +72,9 @@ public class NotificacionOutboxRepositoryAdapter implements NotificacionOutboxRe
     public long enviadasDesde(Instant desde) {
         return jpaRepository.enviadasDesde(desde);
     }
+
+    @Override
+    public int purgarTerminadas(int dias) {
+        return jpaRepository.purgarTerminadas(dias);
+    }
 }
