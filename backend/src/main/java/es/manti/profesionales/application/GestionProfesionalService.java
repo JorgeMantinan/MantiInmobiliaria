@@ -4,6 +4,7 @@ import es.manti.profesionales.domain.EstadoProfesional;
 import es.manti.profesionales.domain.Profesional;
 import es.manti.profesionales.domain.ProfesionalNoEncontradoException;
 import es.manti.profesionales.domain.ProfesionalRepository;
+import es.manti.shared.pagination.Paginacion;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -25,12 +26,6 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class GestionProfesionalService {
 
-    /** Tamaño de página del listado admin: se acota a 1..100 (skill api-rest). */
-    static final int TAMANO_MAXIMO = 100;
-
-    /** Índice máximo de página del listado admin: corta OFFSET profundos (issue #150). */
-    static final int PAGINA_MAXIMA = 10_000;
-
     private final ProfesionalRepository profesionales;
 
     /**
@@ -46,8 +41,8 @@ public class GestionProfesionalService {
      */
     @Transactional(readOnly = true)
     public ListadoAdminProfesionales listar(EstadoProfesional estado, int page, int size) {
-        int pagina = Math.clamp(page, 0, PAGINA_MAXIMA);
-        int tamano = Math.clamp(size, 1, TAMANO_MAXIMO);
+        int pagina = Math.clamp(page, 0, Paginacion.PAGINA_MAXIMA);
+        int tamano = Math.clamp(size, 1, Paginacion.TAMANO_MAXIMO);
         List<Profesional> filas = profesionales.porEstado(estado, pagina, tamano);
         long total = profesionales.contar(estado);
         Long totalPaginas = (total + tamano - 1) / tamano;
