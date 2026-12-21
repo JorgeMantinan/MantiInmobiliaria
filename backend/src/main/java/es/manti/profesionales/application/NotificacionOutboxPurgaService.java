@@ -21,7 +21,10 @@ import org.springframework.transaction.annotation.Transactional;
  * <p><b>Criterio</b> (estados del {@link es.manti.profesionales.domain.EstadoNotificacion}):
  * sólo se borra lo TERMINADO y viejo —</p>
  * <ul>
- *   <li>{@code ENVIADA} hace más de {@code manti.purgas.outbox-dias} (30);</li>
+ *   <li>{@code ENVIADA} hace más de {@code manti.purgas.outbox-dias} (30)
+ *       <b>desde su envío real</b> — {@code COALESCE(enviado_en, creado_en)}:
+ *       así una fila creada hace meses y enviada HOY no sale en la misma
+ *       pasada, y la ventana de 1 h del tope por hora sigue contándola;</li>
  *   <li>{@code FALLIDA} hace más de {@code manti.purgas.outbox-dias × 2} (60),
  *       porque su {@code ultimo_error} es el único rastro diagnóstico y no
  *       tiene columna de actualización que acote su frescura;</li>
@@ -47,7 +50,7 @@ public class NotificacionOutboxPurgaService {
      * Techo de la retención configurada: 10 años. No es un límite de negocio
      * sino de seguridad del propio barrido — {@code :dias * 2} se calcula en
      * {@code make_interval} como entero, y un {@code PURGAS_OUTBOX_DIAS}
-     * gigante lo desbordaría («integer out of range») dejando la pura
+     * gigante lo desbordaría («integer out of range») dejando la purga
      * imposible de ejecutar.
      */
     public static final int MAX_DIAS_RETENCION = 3650;

@@ -45,6 +45,7 @@ class NotificacionOutboxPurgaTest {
     void purgar_borraSoloLasFilasTerminadasFueraDeRetencion() {
         String enviadaVieja = insertar("ENVIADA", 40, "203.0.113.10");
         String enviadaReciente = insertar("ENVIADA", 10, "203.0.113.11");
+        String enviadaCreadaViejaEnviadaHoy = insertarEnviadaHacePoco();
         String fallidaVieja = insertar("FALLIDA", 70, null);
         String fallidaReciente = insertar("FALLIDA", 40, null);
         String pendienteVieja = insertar("PENDIENTE", 90, null);
@@ -54,6 +55,10 @@ class NotificacionOutboxPurgaTest {
         assertThat(borradas).as("alguna fila antigua debe borrarse").isGreaterThanOrEqualTo(2);
         assertThat(existe(enviadaVieja)).as("ENVIADA de hace 40 días → borrada").isFalse();
         assertThat(existe(enviadaReciente)).as("ENVIADA de hace 10 días → se conserva").isTrue();
+        assertThat(existe(enviadaCreadaViejaEnviadaHoy))
+                .as("ENVIADA creada hace 40 días pero enviada HOY → se conserva: la retención "
+                        + "se ancla en enviado_en (borrarla ahora infracuentaría el tope de 1 h)")
+                .isTrue();
         assertThat(existe(fallidaVieja)).as("FALLIDA de hace 70 días (> 2×30) → borrada").isFalse();
         assertThat(existe(fallidaReciente))
                 .as("FALLIDA de hace 40 días (< 2×30) → se conserva para diagnosticar").isTrue();
@@ -111,6 +116,21 @@ class NotificacionOutboxPurgaTest {
                                 ?, 3, now() - make_interval(days => ?), ?)
                         """,
                 solicitud, destino, estado, diasAtras, origenIp);
+        return destino;
+    }
+
+    /** ENVIADA creada hace 40 días pero enviada AHORA: la retención se ancla en {@code enviado_en}. */
+    private String insertarEnviadaHacePoco() {
+        long solicitud = FixturesProfesionales.solicitud(jdbc, email(), "fontanero");
+        String destino = "chat-purga-" + UUID.randomUUID();
+        jdbc.update("""
+                        INSERT INTO notificaciones_outbox
+                            (solicitud_id, canal, destinatario_tipo, destino, asunto, cuerpo,
+                             estado, intentos, creado_en, enviado_en)
+                        VALUES (?, 'TELEGRAM', 'GRUPO', ?, 'Asunto de purga', 'Cuerpo de purga',
+                                'ENVIADA', 1, now() - interval '40 days', now())
+                        """,
+                solicitud, destino);
         return destino;
     }
 
