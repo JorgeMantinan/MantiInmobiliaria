@@ -48,5 +48,5 @@ general vuelve a aplicar: versión `/api/v2` en paralelo.
 - **Negativas**: cualquier cliente que esperara `201`/`409` del registro debe
   migrar a `202` + `POST /auth/login`; el oráculo se cierra **a nivel
   endpoint**, no a nivel flujo (register→login sigue distinguiendo en dos
-  peticiones — ver issue de seguimiento); los reviewers deben prestar
+  peticiones — ver [issue #168](https://github.com/JorgeMantinan/MantiInmobiliaria/issues/168)); los reviewers deben prestar
   atención al checkbox de breaking change en cada PR de seguridad.
