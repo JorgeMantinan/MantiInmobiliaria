@@ -4,7 +4,7 @@
 #   npx --yes @redocly/cli@2.91.0 lint docs/openapi/openapi.yaml
 #
 # `extends: recommended` es la configuración que Redocly aplica por defecto
-# cuando no hay fichero de configuración; aquí se replica y se apagan 3 reglas
+# cuando no hay fichero de configuración; aquí se replica y se apagan 2 reglas
 # con warnings CONOCIDOS de esta spec, cada una justificada. Cualquier warning
 # de cualquier otra regla sigue saltando en el lint (y los errores, bloqueando).
 extends:
@@ -17,11 +17,6 @@ rules:
   # cuando la spec documente el dominio real.
   # (El id de la regla lleva punto: es como la nombra Redocly.)
   no-server-example.com: off
-
-  # El repo todavía no tiene archivo LICENSE (decisión de licencia pendiente),
-  # así que `info.license` no puede rellenarse con honestidad. Cuando exista:
-  # quitar este off y añadir la licencia en es.manti.config.OpenApiConfig.
-  info-license: off
 
   # GET /api/v1/gremios es un catálogo estático, público (permitAll) y sin
   # parámetros: no hay nada que validar ni auth que pueda fallar → no devuelve

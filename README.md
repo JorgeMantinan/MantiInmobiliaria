@@ -171,3 +171,7 @@ Known issue del generador asciidoc: emite cruces `<<String>>`/`<<AnyType>>` a ti
 - En desarrollo activo bajo Git Flow (`develop`); CI con gitleaks, tests de backend y frontend y smoke E2E
 - Fases de notificaciones (outbox, email/Telegram), rate limiting por endpoint y endurecimiento de login ya implementadas
 - Gates de calidad: `./mvnw.cmd -q test` y `npm run lint && npm run build` en verde; cambios de esquema con migración Flyway nueva; cambios de API con `openapi.yaml` actualizado en el mismo PR
+
+## Licencia
+
+MIT — ver [LICENSE](LICENSE).

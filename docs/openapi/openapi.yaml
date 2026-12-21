@@ -2,6 +2,9 @@ openapi: 3.1.0
 info:
   title: MantiInmobiliaria API
   description: API del portal inmobiliario MantiInmobiliaria
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
   version: v1
 servers:
 - url: http://localhost:8080

@@ -171,3 +171,7 @@ Known issue of the asciidoc generator: it emits crosses `<<String>>`/`<<AnyType>
 - Actively developed under Git Flow (`develop`); CI with gitleaks, backend and frontend tests and E2E smoke test
 - Notification phases (outbox, email/Telegram), per-endpoint rate limiting and login hardening already implemented
 - Quality gates: `./mvnw.cmd -q test` and `npm run lint && npm run build` green; schema changes with a new Flyway migration; API changes with `openapi.yaml` updated in the same PR
+
+## License
+
+MIT — see [LICENSE](LICENSE).
