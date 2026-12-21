@@ -12,6 +12,7 @@ import es.manti.usuarios.application.PasswordResetProperties;
 import es.manti.usuarios.infra.filter.AccountRateLimitFilter;
 import es.manti.usuarios.infra.filter.AuthRateLimitFilter;
 import es.manti.usuarios.infra.filter.CookieEndpointCsrfFilter;
+import es.manti.usuarios.infra.filter.CookieEndpointOriginFilter;
 import es.manti.shared.error.ProblemAccessDeniedHandler;
 import es.manti.shared.error.ProblemAuthenticationEntryPoint;
 import lombok.RequiredArgsConstructor;
@@ -221,12 +222,16 @@ public class SecurityConfig {
                 })
                 // Filtros propios antes de la comprobación de autorización:
                 // límite de tamaño de cuerpo (413), rate limit por IP, CSRF
-                // por cabecera en los endpoints con cookie y la protección de
-                // login por cuenta/par (#10/#5). El de cuerpo va PRIMERO: se
-                // rechaza el payload antes de contar el rate limit y antes de
-                // que el filtro de login lea el cuerpo para extraer el email.
-                // Su tope amplio (512 MB) sólo lo usa la ruta de upload de la
-                // galería (#18); el resto de la API sigue cortado a 256 KiB.
+                // por cabecera en los endpoints con cookie, ORIGEN estricto en
+                // los endpoints con cookie (issue #56, review de seguridad) y
+                // la protección de login por cuenta/par (#10/#5). El de cuerpo
+                // va PRIMERO: se rechaza el payload antes de contar el rate
+                // limit y antes de que el filtro de login lea el cuerpo para
+                // extraer el email. Su tope amplio (512 MB) sólo lo usa la
+                // ruta de upload de la galería (#18); el resto de la API sigue
+                // cortado a 256 KiB.
+                .addFilterBefore(new CookieEndpointOriginFilter(corsProperties),
+                        AuthorizationFilter.class)
                 .addFilterBefore(new BodySizeLimitFilter(mediaProperties.maxBytes()),
                         AuthorizationFilter.class)
                 .addFilterBefore(new CookieEndpointCsrfFilter(), AuthorizationFilter.class)
@@ -241,9 +246,10 @@ public class SecurityConfig {
      * Allowlist explícita de orígenes con credenciales permitidas (sin `*`).
      * Issue #56: se usan PATRONES de origen para que convivan los orígenes
      * exactos con los patrones de preview de Vercel
-     * (`https://mantiinmobiliaria-*.vercel.app`) — `setAllowedOrigins` no
-     * admite comodines (Spring lo rechaza). La lista sigue acotada y
-     * validada fail-fast en {@link CorsProperties}: sin `*` global.
+     * (`https://mantiinmobiliaria-*-manti.vercel.app`, anclados al scope
+     * `manti` — review de seguridad PR #166) — `setAllowedOrigins` no admite
+     * comodines (Spring lo rechaza). La lista sigue acotada y validada
+     * fail-fast en {@link CorsProperties}: sin `*` global.
      */
     @Bean
     CorsConfigurationSource corsConfigurationSource() {
