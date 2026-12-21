@@ -12,6 +12,7 @@ import es.manti.usuarios.application.PasswordResetProperties;
 import es.manti.usuarios.infra.filter.AccountRateLimitFilter;
 import es.manti.usuarios.infra.filter.AuthRateLimitFilter;
 import es.manti.usuarios.infra.filter.CookieEndpointCsrfFilter;
+import es.manti.usuarios.infra.filter.CookieEndpointOriginFilter;
 import es.manti.shared.error.ProblemAccessDeniedHandler;
 import es.manti.shared.error.ProblemAuthenticationEntryPoint;
 import lombok.RequiredArgsConstructor;
@@ -54,7 +55,8 @@ import java.util.List;
  *   <li>Todo lo demás autenticado con Bearer JWT (resource server) — sin
  *       {@code httpBasic} ni {@code formLogin}.</li>
  *   <li>CORS: allowlist desde {@code ALLOWED_ORIGINS} con credenciales
- *       (nunca {@code *}).</li>
+ *       (nunca {@code *}): orígenes exactos y patrones de preview de Vercel
+ *       (issue #56).</li>
  *   <li>CSRF: deshabilitado SÓLO porque los endpoints con cookie exigen la
  *       cabecera {@code X-Requested-With: XMLHttpRequest}
  *       ({@link CookieEndpointCsrfFilter}); se documenta en el PR.</li>
@@ -220,12 +222,16 @@ public class SecurityConfig {
                 })
                 // Filtros propios antes de la comprobación de autorización:
                 // límite de tamaño de cuerpo (413), rate limit por IP, CSRF
-                // por cabecera en los endpoints con cookie y la protección de
-                // login por cuenta/par (#10/#5). El de cuerpo va PRIMERO: se
-                // rechaza el payload antes de contar el rate limit y antes de
-                // que el filtro de login lea el cuerpo para extraer el email.
-                // Su tope amplio (512 MB) sólo lo usa la ruta de upload de la
-                // galería (#18); el resto de la API sigue cortado a 256 KiB.
+                // por cabecera en los endpoints con cookie, ORIGEN estricto en
+                // los endpoints con cookie (issue #56, review de seguridad) y
+                // la protección de login por cuenta/par (#10/#5). El de cuerpo
+                // va PRIMERO: se rechaza el payload antes de contar el rate
+                // limit y antes de que el filtro de login lea el cuerpo para
+                // extraer el email. Su tope amplio (512 MB) sólo lo usa la
+                // ruta de upload de la galería (#18); el resto de la API sigue
+                // cortado a 256 KiB.
+                .addFilterBefore(new CookieEndpointOriginFilter(corsProperties),
+                        AuthorizationFilter.class)
                 .addFilterBefore(new BodySizeLimitFilter(mediaProperties.maxBytes()),
                         AuthorizationFilter.class)
                 .addFilterBefore(new CookieEndpointCsrfFilter(), AuthorizationFilter.class)
@@ -236,11 +242,19 @@ public class SecurityConfig {
         return http.build();
     }
 
-    /** Allowlist explícita de orígenes con credenciales permitidas (sin `*`). */
+    /**
+     * Allowlist explícita de orígenes con credenciales permitidas (sin `*`).
+     * Issue #56: se usan PATRONES de origen para que convivan los orígenes
+     * exactos con los patrones de preview de Vercel
+     * (`https://mantiinmobiliaria-*-manti.vercel.app`, anclados al scope
+     * `manti` — review de seguridad PR #166) — `setAllowedOrigins` no admite
+     * comodines (Spring lo rechaza). La lista sigue acotada y validada
+     * fail-fast en {@link CorsProperties}: sin `*` global.
+     */
     @Bean
     CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(corsProperties.origenesNormalizados());
+        configuration.setAllowedOriginPatterns(corsProperties.origenesNormalizados());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(List.of(
                 HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT,
