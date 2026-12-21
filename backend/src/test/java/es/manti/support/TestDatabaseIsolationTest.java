@@ -21,7 +21,7 @@ import org.springframework.test.context.ActiveProfiles;
  *
  * <p>Con MANTI_TEST_DB_SUFFIX activo la base esperada es
  * {@code manti_test} + sufijo (p. ej. manti_test_wt1); sin la variable, la
- * clasica {@code manti_test} exacta, igual que siempre y que en CI.
+ * clasica {@code manti_test} exacta, igual que siempre.
  */
 @SpringBootTest
 @ActiveProfiles("test")

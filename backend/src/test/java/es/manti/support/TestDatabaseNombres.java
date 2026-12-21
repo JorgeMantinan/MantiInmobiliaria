@@ -17,7 +17,9 @@ import org.springframework.core.env.Environment;
  * + sufijo, p. ej. {@code -wt1} &rarr; {@code manti_test_wt1}.
  *
  * <p><b>Sin la variable, NADA cambia</b>: la suite sigue usando
- * {@code manti_test} clasico y el CI (que no la define) queda intacto.
+ * {@code manti_test} clasico. En CI solo el job {@code backend} la define a
+ * proposito ({@code MANTI_TEST_DB_SUFFIX=-wt1}) para ejercitar este wiring en
+ * cada PR.
  * Por eso el sufijo es SIEMPRE explicito por entorno y nunca se deriva solo
  * del path del worktree (una sorpresa asi romperia comportamiento asumido).
  *
@@ -43,6 +45,13 @@ public final class TestDatabaseNombres {
     /** Limite de identificador PostgreSQL (bytes): sufijo acotado por eso. */
     private static final int LIMITE_IDENTIFICADOR = 63;
 
+    /**
+     * Maximo tamano del sufijo normalizado (63 - 10 de "manti_test" - 1 de
+     * holgura). Mas alla se rechaza en vez de truncar: dos sufijos largos
+     * distintos podrian truncarse al mismo nombre y compartir BD sin querer.
+     */
+    private static final int LIMITE_SUFIJO = 52;
+
     private TestDatabaseNombres() {
     }
 
@@ -58,6 +67,10 @@ public final class TestDatabaseNombres {
      * se garantiza el guion bajo inicial para separarlo de {@code manti_test}.
      * Un valor que solo traiga basura ({@code "'; DROP ...--"}) resulta en un
      * identificador inocuo, nunca en SQL inyectable.
+     *
+     * @throws IllegalArgumentException si el sufijo supera {@value #LIMITE_SUFIJO}
+     *         caracteres (en vez de truncar: dos sufijos largos distintos
+     *         podrian truncarse al mismo nombre y compartir BD sin querer)
      */
     static String normalizar(String bruto) {
         if (bruto == null || bruto.isBlank()) {
@@ -67,21 +80,35 @@ public final class TestDatabaseNombres {
         if (!limpio.startsWith("_")) {
             limpio = "_" + limpio;
         }
+        if (limpio.length() > LIMITE_SUFIJO) {
+            throw new IllegalArgumentException(
+                    "El sufijo de la BD de tests '" + bruto + "' mide " + limpio.length()
+                            + " caracteres tras normalizar (max " + LIMITE_SUFIJO
+                            + "): acortalo para evitar colisiones por truncado.");
+        }
         return limpio;
     }
 
     /**
-     * Concatena base + sufijo respetando el limite de 63 bytes de PostgreSQL
-     * (recorta el SUFIJO, nunca la base).
+     * Concatena base + sufijo. No recorta: valida que el resultado entre en el
+     * limite de 63 bytes de PostgreSQL y falla claro si no.
      */
     public static String aplicarSufijo(String base, String sufijoNormalizado) {
         if (sufijoNormalizado == null || sufijoNormalizado.isEmpty()) {
             return base;
         }
+        if (sufijoNormalizado.length() > LIMITE_SUFIJO) {
+            throw new IllegalArgumentException(
+                    "El sufijo de la BD de tests mide " + sufijoNormalizado.length()
+                            + " caracteres (max " + LIMITE_SUFIJO + ").");
+        }
         String resultado = base + sufijoNormalizado;
-        return resultado.length() > LIMITE_IDENTIFICADOR
-                ? resultado.substring(0, LIMITE_IDENTIFICADOR)
-                : resultado;
+        if (resultado.length() > LIMITE_IDENTIFICADOR) {
+            throw new IllegalArgumentException(
+                    "La BD de tests '" + resultado + "' supera los " + LIMITE_IDENTIFICADOR
+                            + " caracteres de un identificador PostgreSQL.");
+        }
+        return resultado;
     }
 
     /** Base esperada por la suite: {@code manti_test} + sufijo activo. */
@@ -91,21 +118,22 @@ public final class TestDatabaseNombres {
 
     /**
      * Reescribe el segmento de base de datos de una URL JDBC con el sufijo
-     * aplicado, conservando host, puerto y parametros de opcion
-     * ({@code ?ssl=false}). Sufijo vacio &rarr; URL identica.
+     * aplicado, conservando host, puerto y la query completa
+     * ({@code ?sslrootcert=/ruta/ca.pem}, con sus propias barras: la query se
+     * separa ANTES de buscar la ultima {@code /}). Sufijo vacio &rarr; URL identica.
      */
     public static String aplicarSufijoEnUrl(String url, String sufijoNormalizado) {
         if (url == null || sufijoNormalizado == null || sufijoNormalizado.isEmpty()) {
             return url;
         }
-        int inicio = url.lastIndexOf('/') + 1;
-        if (inicio <= 0) {
+        int inicioQuery = url.indexOf('?');
+        String ruta = inicioQuery >= 0 ? url.substring(0, inicioQuery) : url;
+        String query = inicioQuery >= 0 ? url.substring(inicioQuery) : "";
+        int inicioBase = ruta.lastIndexOf('/');
+        if (inicioBase < 0 || inicioBase == ruta.length() - 1) {
             return url; // URL sin segmento de base: no tocar
         }
-        String resto = url.substring(inicio);
-        int interrogacion = resto.indexOf('?');
-        String base = interrogacion >= 0 ? resto.substring(0, interrogacion) : resto;
-        String opciones = interrogacion >= 0 ? resto.substring(interrogacion) : "";
-        return url.substring(0, inicio) + aplicarSufijo(base, sufijoNormalizado) + opciones;
+        String base = ruta.substring(inicioBase + 1);
+        return ruta.substring(0, inicioBase + 1) + aplicarSufijo(base, sufijoNormalizado) + query;
     }
 }

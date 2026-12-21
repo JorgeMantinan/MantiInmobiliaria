@@ -1,6 +1,7 @@
 package es.manti.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
@@ -48,10 +49,25 @@ class TestDatabaseNombresTest {
     }
 
     @Test
-    void aplicarSufijo_respetaElLimiteDe63BytesDePostgres() {
-        String sufijoLargo = "_" + "a".repeat(100);
-        String base = TestDatabaseNombres.aplicarSufijo("manti_test", sufijoLargo);
-        assertThat(base).hasSize(63).startsWith("manti_test");
+    void normalizar_sufijoMasLargoDe52Chars_seRechazaEnLugarDeTruncar() {
+        String largo = "a".repeat(53); // normalizado: "_a..." = 54 > 52
+        assertThatThrownBy(() -> TestDatabaseNombres.normalizar(largo))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("max 52");
+        assertThatThrownBy(() -> TestDatabaseNombres.aplicarSufijo("manti_test", "_" + "b".repeat(52)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("max 52");
+    }
+
+    @Test
+    void aplicarSufijo_baseMasSufijoQueSupera63Bytes_seRechaza() {
+        // Sufijo valido (<=52) pero base larga: el resultado pasa de 63 bytes.
+        assertThatThrownBy(() -> TestDatabaseNombres.aplicarSufijo("b".repeat(60), "_wt1"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("63");
+        // 52 es el maximo admitido con la base clasica y entra (10 + 52 = 62 <= 63).
+        assertThat(TestDatabaseNombres.aplicarSufijo("manti_test", "_" + "a".repeat(51)))
+                .hasSize(62);
     }
 
     @Test
@@ -62,6 +78,18 @@ class TestDatabaseNombresTest {
         assertThat(TestDatabaseNombres.aplicarSufijoEnUrl(
                         "jdbc:postgresql://localhost:5433/manti_test?ssl=false", "_wt1"))
                 .isEqualTo("jdbc:postgresql://localhost:5433/manti_test_wt1?ssl=false");
+    }
+
+    @Test
+    void aplicarSufijoEnUrl_queryConBarras_noSeCorrompe() {
+        // La query lleva su propio '/': hay que partir por '?' ANTES de buscar
+        // la ultima '/', o se reescribiria la ruta del certificado.
+        assertThat(TestDatabaseNombres.aplicarSufijoEnUrl(
+                        "jdbc:postgresql://localhost:5433/manti_test?sslrootcert=/ruta/ca.pem", "_wt1"))
+                .isEqualTo("jdbc:postgresql://localhost:5433/manti_test_wt1?sslrootcert=/ruta/ca.pem");
+        assertThat(TestDatabaseNombres.aplicarSufijoEnUrl(
+                        "jdbc:postgresql://localhost:5433/manti_test?options=-c%20search_path%3D/public", "_wt1"))
+                .isEqualTo("jdbc:postgresql://localhost:5433/manti_test_wt1?options=-c%20search_path%3D/public");
     }
 
     @Test

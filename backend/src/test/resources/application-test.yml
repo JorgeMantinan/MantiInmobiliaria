@@ -20,8 +20,9 @@ spring:
   # worktree deja de compartir datos con la de otro. La reescribe el
   # ContextCustomizer (TestDatabaseContextCustomizerFactory) ANTES de crear el
   # DataSource; la BD nueva la crea y migra la propia suite (bootstrap +
-  # Flyway). SIN la variable el valor es exactamente el de siempre (manti_test)
-  # y el CI (ci.yml) no la define: nada cambia en CI.
+  # Flyway). SIN la variable el valor es exactamente el de siempre (manti_test);
+  # en CI solo el job backend define MANTI_TEST_DB_SUFFIX=-wt1, a proposito,
+  # para ejercitar este wiring en cada PR.
   # ---------------------------------------------------------------------------
   flyway:
     # La BD manti_test arranca SIEMPRE vacía y Flyway migra V1..Vn desde cero,
