@@ -8,14 +8,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.sql.SQLException;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -95,11 +98,7 @@ class RegistroAntiEnumeracionApiTest {
                 .andExpect(status().isAccepted())
                 .andReturn();
 
-        assertThat(segunda.getResponse().getStatus())
-                .isEqualTo(primera.getResponse().getStatus());
-        assertThat(segunda.getResponse().getContentAsString())
-                .as("cuerpo idéntico: no revela si el email ya estaba registrado")
-                .isEqualTo(primera.getResponse().getContentAsString());
+        assertMismaRespuesta(primera, segunda);
         assertThat(contarFilas(email))
                 .as("el repetido no crea una segunda fila ni pisa la existente")
                 .isEqualTo(1);
@@ -132,9 +131,7 @@ class RegistroAntiEnumeracionApiTest {
                 .andExpect(status().isAccepted())
                 .andReturn();
 
-        assertThat(carrera.getResponse().getContentAsString())
-                .as("la carrera responde exactamente como un alta nueva")
-                .isEqualTo(nueva.getResponse().getContentAsString());
+        assertMismaRespuesta(carrera, nueva);
         assertThat(contarFilas(email)).isEqualTo(1);
     }
 
@@ -163,9 +160,7 @@ class RegistroAntiEnumeracionApiTest {
                 .andExpect(status().isAccepted())
                 .andReturn();
 
-        assertThat(carrera.getResponse().getContentAsString())
-                .as("el SQLSTATE 23505 se responde como el duplicado normal")
-                .isEqualTo(referencia.getResponse().getContentAsString());
+        assertMismaRespuesta(referencia, carrera);
     }
 
     /**
@@ -234,6 +229,31 @@ class RegistroAntiEnumeracionApiTest {
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
+
+    /**
+     * Misma respuesta en status, cuerpo Y cabeceras: el registro no puede
+     * distinguirse por un content-type distinto ni por una cookie/location
+     * que sólo aparezca cuando el email ya existía.
+     */
+    private static void assertMismaRespuesta(MvcResult primera, MvcResult segunda)
+            throws Exception {
+        assertThat(segunda.getResponse().getStatus())
+                .isEqualTo(primera.getResponse().getStatus());
+        assertThat(segunda.getResponse().getContentAsString())
+                .as("cuerpo idéntico: no revela si el email ya estaba registrado")
+                .isEqualTo(primera.getResponse().getContentAsString());
+        assertThat(segunda.getResponse().getContentType())
+                .as("content-type idéntico")
+                .isEqualTo(primera.getResponse().getContentType());
+        for (MockHttpServletResponse respuesta : List.of(primera.getResponse(), segunda.getResponse())) {
+            assertThat(respuesta.getHeader(HttpHeaders.SET_COOKIE))
+                    .as("sin Set-Cookie: el registro nunca emite sesión")
+                    .isNull();
+            assertThat(respuesta.getHeader(HttpHeaders.LOCATION))
+                    .as("sin Location: nada que localizar según la existencia")
+                    .isNull();
+        }
+    }
 
     private static String emailNuevo() {
         return "it-reg-anti-" + UUID.randomUUID() + "@example.com";
