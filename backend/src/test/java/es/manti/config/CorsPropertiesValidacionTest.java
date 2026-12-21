@@ -169,6 +169,30 @@ class CorsPropertiesValidacionTest {
     }
 
     @Test
+    void patronSinAnclaEnDominioDePlataformaCompartidaNuevo_fallaAlArrancar() {
+        // Denylist ampliada (review PR #166, BAJO): suffixes de más
+        // plataformas gratuitas; workers.dev como representante.
+        assertThatThrownBy(() -> new CorsProperties(List.of("https://*.workers.dev")).origenesNormalizados())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("compartido");
+        assertThatThrownBy(() -> new CorsProperties(List.of("https://*.ngrok.app")).origenesNormalizados())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("compartido");
+    }
+
+    @Test
+    void origenesExactos_excluyeLosPatronesYaNormalizados() {
+        // Fix A del review PR #166: la allowlist estricta de los endpoints
+        // con cookie sólo puede llevar orígenes sin comodín, en minúsculas.
+        CorsProperties props = new CorsProperties(List.of(
+                "https://App.Manti.es",
+                PATRON_PREVIEW,
+                " localhost:3000 "));
+        assertThat(props.origenesExactos())
+                .containsExactly("https://app.manti.es", "http://localhost:3000");
+    }
+
+    @Test
     void patronConAnclaEnDominioDePlataformaCompartida_esValido() {
         CorsProperties props = new CorsProperties(List.of(PATRON_PREVIEW));
         assertThat(props.origenesNormalizados()).containsExactly(PATRON_PREVIEW);

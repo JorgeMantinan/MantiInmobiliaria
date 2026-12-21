@@ -45,7 +45,10 @@ public record CorsProperties(List<String> allowedOrigins) {
      */
     private static final List<String> DOMINIOS_COMPARTIDOS = List.of(
             "vercel.app", "netlify.app", "pages.dev", "github.io", "web.app",
-            "herokuapp.com", "onrender.com", "fly.dev");
+            "herokuapp.com", "onrender.com", "fly.dev",
+            "workers.dev", "deno.dev", "surge.sh", "firebaseapp.com",
+            "appspot.com", "azurewebsites.net", "railway.app", "github.dev",
+            "replit.dev", "glitch.me", "ngrok.app");
 
     @PostConstruct
     void validarConfiguracion() {
@@ -96,6 +99,22 @@ public record CorsProperties(List<String> allowedOrigins) {
             }
         }
         return List.copyOf(normalizados);
+    }
+
+    /**
+     * Sólo los orígenes EXACTOS de la allowlist (los que NO contienen
+     * {@code *}), ya normalizados en minúsculas.
+     *
+     * <p>Lo usan los endpoints con cookie de refresh
+     * ({@link es.manti.usuarios.infra.filter.CookieEndpointOriginFilter},
+     * review de seguridad del PR #166): ningún patrón — ni siquiera el
+     * anclado al scope {@code -manti} — da acceso a {@code /refresh} y
+     * {@code /logout}.</p>
+     */
+    public List<String> origenesExactos() {
+        return origenesNormalizados().stream()
+                .filter(origen -> !origen.contains("*"))
+                .toList();
     }
 
     /**
