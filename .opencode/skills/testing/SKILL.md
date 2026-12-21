@@ -74,6 +74,34 @@ npx playwright test                       # e2e
 npx playwright test --grep "login"        # e2e concreto
 ```
 
+## Agentes en paralelo: BD de tests propia por worktree
+
+Varios agentes pueden correr `./mvnw verify` a la vez sobre worktrees embebidos (`worktrees/`). Sin aislamiento se pisan: **"too many connection slots"** en el PostgreSQL del docker-compose y **suites que borran los datos de otra** (DROP/CREATE de `backend/scripts/reset-test-db.ps1`).
+
+Solución: cada worktree declara su propio sufijo con la variable de entorno **`MANTI_TEST_DB_SUFFIX`** (también vale la propiedad `manti.test.db.suffix` o `-Dmanti.test.db.suffix=...`). La BD de tests pasa a ser `manti_test` + sufijo:
+
+```powershell
+# One-liner (recomendado para agentes): una sola línea con el verify
+$env:MANTI_TEST_DB_SUFFIX='-wt1' ; cd backend ; .\mvnw.cmd verify   # -> BD manti_test_wt1
+
+# O con el script (raíz del worktree; -Auto deriva el sufijo de la carpeta)
+powershell -ExecutionPolicy Bypass -File scripts\entorno-test.ps1 -Suffix -wt1
+cd backend ; .\mvnw.cmd verify
+
+# Volver a la BD clásica
+powershell -ExecutionPolicy Bypass -File scripts\entorno-test.ps1 -Clear
+```
+
+Reglas:
+
+- **Sin la variable, nada cambia**: la suite usa `manti_test` clásico; `.github/workflows/ci.yml` no la define y queda intacto. Gate de compatibilidad: `verify` debe pasar **con y sin** la variable.
+- El sufijo se normaliza como en Java: minúsculas y todo lo que no sea `[a-z0-9_]` pasa a `_`; `-wt1` → `manti_test_wt1`, `-wt-x` → `manti_test_wt_x`.
+- La BD nueva la **crea y migra la propia suite** (`TestDatabaseBootstrap` + Flyway): la primera corrida de ese worktree tarda un poco más.
+- El rol `manti_test` es **compartido** entre worktrees (mismo password de test, no un secreto real): sólo cambia la BD, que es donde viven los datos.
+- `backend/scripts/reset-test-db.ps1` **respeta el sufijo**: sólo borra TU BD, así un reset ya no pisa la suite de otro agente.
+- Cada JVM de suite manti ~30-45 conexiones (pools de 3 × ~10-15 contextos): `docker-compose.yml` sube `max_connections` a 200 para que quepan varias suites a la vez. El aislamiento de BD resuelve el choque de **datos**; el techo de conexiones resuelve el de **slots**.
+- Verificación automática: `TestDatabaseIsolationTest` comprueba que la conexión activa es exactamente `manti_test` (o `manti_test` + sufijo con la variable) y jamás la dev `manti`.
+
 ### Checklist antes de PR
 
 - [ ] Código nuevo con tests (unidad + integración API donde aplique); sin ellos no pasa a develop
@@ -84,3 +112,4 @@ npx playwright test --grep "login"        # e2e concreto
 - [ ] Vitest+RTL para componentes/hooks nuevos; Playwright sólo en flujos críticos
 - [ ] Nomenclatura descriptiva; sin `Thread.sleep`, sin tests comentados, <5s por unidad
 - [ ] `./mvnw test` y `npm test` en verde localmente
+- [ ] Si corres en un worktree en paralelo a otros agentes: `MANTI_TEST_DB_SUFFIX` propia (sección "agentes en paralelo")
