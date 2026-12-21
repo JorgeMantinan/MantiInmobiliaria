@@ -10,8 +10,12 @@ import java.util.regex.Pattern;
 
 /**
  * Allowlist de orígenes CORS (prefijo {@code manti.cors}).
- * Sólo orígenes concretos: {@code *} con credenciales está prohibido
- * (Spring lo rechaza y además permitiría robar cookies).
+ * Acepta orígenes exactos ({@code https://app.manti.es}) y patrones de origen
+ * ({@code https://mantiinmobiliaria-*.vercel.app}, issue #56) para que los
+ * previews del frontend no queden fuera del CORS.
+ * {@code *} con credenciales está prohibido (Spring lo rechaza y además
+ * permitiría robar cookies): un patrón debe acotarse a un subconjunto
+ * explícito de dominio, ver {@link #validarPatron(String)}.
  * La validación es fail-fast al arrancar y se loguea la allowlist efectiva
  * (URLs públicas, sin secretos).
  */
@@ -21,17 +25,31 @@ public record CorsProperties(List<String> allowedOrigins) {
 
     private static final Pattern LOCALHOST = Pattern.compile("^localhost(:\\d+)?$");
 
+    /**
+     * Host de un patrón: etiquetas alfanuméricas (también con {@code *})
+     * separadas por punto y con al menos dos etiquetas. Rechaza {@code https://*}
+     * (sin punto) y basura como {@code https://manti*host!.com}.
+     */
+    private static final Pattern HOST_PATRON = Pattern.compile(
+            "^[a-z0-9*-]+(\\.[a-z0-9*-]+)+$", Pattern.CASE_INSENSITIVE);
+
+    private static final String ESQUEMA_HTTPS = "https://";
+
     @PostConstruct
     void validarConfiguracion() {
         log.info("CORS allowlist efectiva: {}", origenesNormalizados());
     }
 
     /**
-     * Orígenes válidos normalizados: {@code localhost[:puerto]} sin esquema se
-     * completa a {@code http://}; todo lo demás debe llevar {@code http(s)://}.
+     * Allowlist normalizada, lista para {@code CorsConfiguration#setAllowedOriginPatterns}:
+     * los patrones y los orígenes exactos conviven (un origen exacto sin
+     * {@code *} también es un patrón válido para Spring). Normalización:
+     * {@code localhost[:puerto]} sin esquema se completa a {@code http://} y se
+     * elimina la barra final del host.
      *
      * @throws IllegalStateException si la allowlist está vacía, contiene
-     *                               {@code *} o un origen sin esquema
+     *                               {@code *} suelto, un origen sin esquema o
+     *                               un patrón malformado
      */
     public List<String> origenesNormalizados() {
         if (allowedOrigins == null || allowedOrigins.isEmpty()) {
@@ -45,11 +63,15 @@ public record CorsProperties(List<String> allowedOrigins) {
                 throw new IllegalStateException(
                         "manti.cors.allowed-origins (ALLOWED_ORIGINS) contiene un origen vacío");
             }
+            origen = sinBarraFinal(origen);
             if ("*".equals(origen)) {
                 throw new IllegalStateException(
                         "manti.cors.allowed-origins nunca puede contener '*' con allowCredentials=true");
             }
-            if (origen.startsWith("http://") || origen.startsWith("https://")) {
+            if (origen.contains("*")) {
+                validarPatron(origen);
+                normalizados.add(origen);
+            } else if (origen.startsWith("http://") || origen.startsWith(ESQUEMA_HTTPS)) {
                 normalizados.add(origen);
             } else if (LOCALHOST.matcher(origen).matches()) {
                 normalizados.add("http://" + origen);
@@ -59,5 +81,55 @@ public record CorsProperties(List<String> allowedOrigins) {
             }
         }
         return List.copyOf(normalizados);
+    }
+
+    /**
+     * Valida una entrada que contiene {@code *} (patrón de origen, issue #56).
+     *
+     * <p>Criterio — sólo se admite un patrón EXPLÍCITO y acotado:</p>
+     * <ul>
+     *   <li>Sólo {@code https://}: los previews del frontend son https y un
+     *       patrón {@code http://*} abriría cualquier origen inseguro.</li>
+     *   <li>El host son etiquetas separadas por punto con al menos dos
+     *       etiquetas: rechaza {@code *} suelto (ya cubierto antes),
+     *       {@code https://*} y basura.</li>
+     *   <li>Las DOS últimas etiquetas del host deben ser LITERALES (sin
+     *       {@code *}): el comodín sólo puede afectar subdominios, nunca el
+     *       dominio raíz/registrable — evita patrones como
+     *       {@code https://*.com} que casarían con cualquier web.</li>
+     * </ul>
+     *
+     * <p>Validos: {@code https://mantiinmobiliaria-*.vercel.app}
+     * (preview de Vercel), {@code https://*.app.manti.es}.</p>
+     */
+    private static void validarPatron(String origen) {
+        if (!origen.startsWith(ESQUEMA_HTTPS)) {
+            throw new IllegalStateException(
+                    "Patrón de origen CORS inválido '" + origen + "': sólo se admiten"
+                            + " patrones https:// (ejemplo: https://mantiinmobiliaria-*.vercel.app)");
+        }
+        String host = origen.substring(ESQUEMA_HTTPS.length());
+        if (!HOST_PATRON.matcher(host).matches()) {
+            throw new IllegalStateException(
+                    "Patrón de origen CORS inválido '" + origen + "': el host debe tener"
+                            + " al menos dos etiquetas (ejemplo: https://mantiinmobiliaria-*.vercel.app)");
+        }
+        int ultimaEtiqueta = host.lastIndexOf('.');
+        int penultimaEtiqueta = host.lastIndexOf('.', ultimaEtiqueta - 1);
+        if (host.substring(penultimaEtiqueta + 1).contains("*")) {
+            throw new IllegalStateException(
+                    "Patrón de origen CORS inválido '" + origen + "': el comodín '*' sólo"
+                            + " puede estar en subdominios, las dos últimas etiquetas del"
+                            + " host deben ser literales (no vale https://*.com)");
+        }
+    }
+
+    /** Quita la barra final del host (la barra de esquema {@code https://} no se toca). */
+    private static String sinBarraFinal(String origen) {
+        int finEsquema = origen.indexOf("://");
+        if (!origen.endsWith("/") || finEsquema < 0 || finEsquema + 3 >= origen.length() - 1) {
+            return origen;
+        }
+        return origen.substring(0, origen.length() - 1);
     }
 }
