@@ -16,8 +16,9 @@ Arquitectura de despliegue de MantiInmobiliaria en Vercel (plan Hobby) + Neon
 - **Front y API en dominios distinto** ⇒ arquitectura *cross-site*:
   - Cookie de refresh: `COOKIE_SAMESITE=None` + `COOKIE_SECURE=true` (obligatorio
     `None` con `Secure`).
-  - CORS en el backend: `ALLOWED_ORIGINS=https://mantiinmobiliaria.vercel.app`
-    (allowlist explícita, nunca `*`).
+  - CORS en el backend: `ALLOWED_ORIGINS=https://mantiinmobiliaria.vercel.app,https://mantiinmobiliaria-*.vercel.app`
+    (allowlist explícita de orígenes exactos y patrones; nunca `*`). El patrón
+    cubre los previews del frontend (issue #56, ver §8).
   - El frontend llama a la API con `NEXT_PUBLIC_API_URL=https://mantiinmobiliaria-api.vercel.app`.
 - **Base de datos**: Neon (PostgreSQL managed). La cadena JDBC completa va en
   `DB_URL` (pooler de Neon); `DB_USER`/`DB_PASSWORD` son las credenciales de
@@ -115,7 +116,7 @@ eliminan y sólo queda `backend/Dockerfile`.
 | `JWT_SECRET` | `.env` | Secreto HS256. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | `.env` | Secreto. |
 | `FRONTEND_URL` | literal `https://mantiinmobiliaria.vercel.app` | Redirección tras login con Google. |
-| `ALLOWED_ORIGINS` | literal `https://mantiinmobiliaria.vercel.app` | Allowlist CORS (cross-site con el front). |
+| `ALLOWED_ORIGINS` | literal `https://mantiinmobiliaria.vercel.app,https://mantiinmobiliaria-*.vercel.app` | Allowlist CORS (cross-site con el front): origen exacto de prod + patrón de previews del front (issue #56). |
 | `COOKIE_SAMESITE` | literal `None` | Obligatorio cross-site (con `Secure`). |
 | `COOKIE_SECURE` | literal `true` | HTTPS en ambos dominios. |
 | `BREVO_API_KEY` | `.env` | Secreto. |
@@ -184,6 +185,13 @@ vercel curl https://mantiinmobiliaria-api-git-<rama>-manti.vercel.app/actuator/h
 2. **Vercel dashboard** → proyecto `mantiinmobiliaria` → Settings → Git:
    confirmar rama de producción = `master`; repetir en `mantiinmobiliaria-api`.
 3. Tras el primer release (§5): smoke test completo (§7).
+4. **Vercel dashboard** → proyecto `mantiinmobiliaria-api` → Settings →
+   Environment Variables → `ALLOWED_ORIGINS` (Production **y** Preview):
+   ampliar a
+   `https://mantiinmobiliaria.vercel.app,https://mantiinmobiliaria-*.vercel.app`
+   para que los previews del frontend entren por CORS (issue #56). El backend
+   sólo arranca con la allowlist validada: si el patrón está mal escrito, el
+   contenedor falla al arrancar (fail-fast, se ve en los logs del deploy).
 
 ## 7. Smoke test de producción
 
@@ -217,11 +225,18 @@ vercel curl https://mantiinmobiliaria-api-git-<rama>-manti.vercel.app/actuator/h
   rama de Neon por preview (Neon branching) con API key.
 - **Previews del frontend**: `NEXT_PUBLIC_API_URL` es estática y apunta al API
   de producción; las llamadas desde un preview (`*-git-*.vercel.app`) al API
-  son cross-origin y el backend sólo permite el origen de producción ⇒ la API
-  quedará bloqueada por CORS en previews hasta que (a) se amplíe
-  `ALLOWED_ORIGINS` con patrones de preview en el backend, o (b) el frontend
-  soporte base relativa (same-origin) en preview. La API es usable directamente
-  por URL (health, smoke) sin CORS.
+  son cross-origin. El backend ya admite PATRONES de origen (issue #56): con
+  `https://mantiinmobiliaria-*.vercel.app` en `ALLOWED_ORIGINS` los previews
+  del front quedan dentro del CORS. Falta un paso manual del dueño: ampliar la
+  variable en Vercel (Production Y Preview, §6.4). Alternativa (b): que el
+  frontend soporte base relativa (same-origin) en preview. Mientras no se haga,
+  la API es usable directamente por URL (health, smoke) sin CORS.
+- **Patrones de origen CORS**: la allowlist acepta orígenes exactos y patrones
+  con forma `https://<literal>-*.vercel.app` o `https://*.<dominio>`; sólo
+  `https://`, el comodín sólo en subdominios (las dos últimas etiquetas del
+  host deben ser literales: `https://*.com` se rechaza al arrancar) y `*`
+  suelto sigue prohibido (`allowCredentials=true`). Validación fail-fast en
+  `CorsProperties`.
 - **Hobby no comercial**: los planes Hobby de Vercel y Neon prohíben el uso
   comercial; migrar a Pro al monetizar.
 - **Imagen duplicada** (`Dockerfile`/`Dockerfile.vercel`): deuda de
