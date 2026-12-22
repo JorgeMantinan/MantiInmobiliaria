@@ -13,6 +13,9 @@ tags:
 - name: Telegram (admin)
   description: "Diagnóstico del bot de Telegram: chats que han escrito al bot (requiere\
     \ rol ADMIN)"
+- name: Métricas (admin)
+  description: Conteos globales del sistema para el panel del backoffice (requiere
+    rol ADMIN)
 - name: Alertas
   description: "Alertas de búsqueda del usuario: guardar los filtros del listado y\
     \ recibir aviso de los inmuebles nuevos que encajan"
@@ -1966,6 +1969,38 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
       security:
       - bearerAuth: []
+  /api/v1/admin/metricas:
+    get:
+      tags:
+      - Métricas (admin)
+      summary: Obtiene las métricas globales del sistema
+      description: "Conteos baratos para el panel del backoffice: notificaciones del\
+        \ outbox por estado (`PENDIENTE`/`ENVIADA`/`FALLIDA`), solicitudes por estado\
+        \ (`NUEVA`/`CERRADA`), alertas de búsqueda activas, inmuebles totales y borrados\
+        \ lógicamente, y usuarios totales. `generadoEn` marca el instante del cómputo\
+        \ (ISO-8601)."
+      operationId: obtenerMetricas
+      responses:
+        "200":
+          description: Conteos del sistema
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/MetricasAdminResponse"
+        "401":
+          description: Sin token
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Token sin rol ADMIN
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+      security:
+      - bearerAuth: []
   /api/v1/swipes/favoritos/{inmuebleId}:
     delete:
       tags:
@@ -3082,6 +3117,50 @@ components:
         creadoEn:
           type: string
           format: date-time
+    MetricasAdminResponse:
+      type: object
+      description: Conteos globales del sistema para el panel del backoffice
+      properties:
+        notificacionesPendientes:
+          type: integer
+          format: int64
+          description: Notificaciones del outbox en estado PENDIENTE (por entregar)
+        notificacionesEnviadas:
+          type: integer
+          format: int64
+          description: Notificaciones del outbox en estado ENVIADA
+        notificacionesFallidas:
+          type: integer
+          format: int64
+          description: Notificaciones del outbox en estado FALLIDA
+        solicitudesNuevas:
+          type: integer
+          format: int64
+          description: Solicitudes de presupuesto en estado NUEVA
+        solicitudesCerradas:
+          type: integer
+          format: int64
+          description: Solicitudes de presupuesto en estado CERRADA
+        alertasActivas:
+          type: integer
+          format: int64
+          description: Alertas de búsqueda activas
+        inmueblesTotales:
+          type: integer
+          format: int64
+          description: "Total de inmuebles, borrados lógicos incluidos"
+        inmueblesEliminados:
+          type: integer
+          format: int64
+          description: Inmuebles borrados lógicamente (eliminado_en no nulo)
+        usuariosTotales:
+          type: integer
+          format: int64
+          description: Total de usuarios registrados
+        generadoEn:
+          type: string
+          format: date-time
+          description: Instante ISO-8601 en que se calcularon los conteos
     CursorPageInmuebleAdminSummary:
       type: object
       description: Página de un listado paginado

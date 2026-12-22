@@ -364,3 +364,151 @@ jobs:
           strip() { grep -v '^[[:space:]]*#' "$1" | sed 's/\r$//'; }
           diff <(strip backend/Dockerfile) <(strip backend/Dockerfile.vercel) \
             || { echo "::error::backend/Dockerfile y Dockerfile.vercel divergen - sincronizar ambos (ver .github/DEPLOY.md)"; exit 1; }
+
+  # ---------------------------------------------------------------------------
+  # Lighthouse CI (gratuito, @lhci/cli fijado en frontend/package.json): gate
+  # de calidad de las páginas públicas (home, listado y ficha real del seed).
+  # Asserts SEO/accesibilidad/best-practices >= 90 en frontend/lighthouse.config.js;
+  # performance queda INFORMATIVA (nivel `warn`): los runners de CI son lentos
+  # y un assert de performance sería flaky, pero el score se imprime en el log.
+  # Mismo patrón que el job `e2e`: Postgres + jar dev con seed + `next start`
+  # en :3010, y sólo después `npx lhci autorun`. Job independiente (sin `needs`)
+  # que NO toca los jobs existentes.
+  # ---------------------------------------------------------------------------
+  lighthouse:
+    runs-on: ubuntu-latest
+    needs: []
+    env:
+      # En CI el Postgres del service container expone 5432 (como en e2e/backend).
+      DB_URL: jdbc:postgresql://localhost:5432/manti
+    services:
+      postgres:
+        image: ghcr.io/jorgemantinan/postgres:18-alpine
+        env:
+          POSTGRES_DB: manti
+          POSTGRES_USER: manti
+          POSTGRES_PASSWORD: manti_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Java 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Set up Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Permisos mvnw
+        working-directory: backend
+        run: chmod +x mvnw
+
+      # El job `backend` ya ejecuta la suite completa; aquí sólo se empaqueta.
+      - name: Build backend (sin tests)
+        working-directory: backend
+        run: ./mvnw -B --no-transfer-progress -DskipTests package
+
+      - name: Arrancar backend (dev + seed) y esperar health
+        env:
+          SPRING_PROFILES_ACTIVE: dev
+          # El frontend bajo prueba corre en :3010; el jar exige CORS explicito.
+          ALLOWED_ORIGINS: http://localhost:3000,http://localhost:3010
+          FRONTEND_URL: http://localhost:3010
+          # Valores dummy SOLO para el smoke: el jar exige JWT_SECRET (>= 32
+          # caracteres) y el registration de Google no puede ser nulo para
+          # construir el ClientRegistration. No son secretos reales.
+          JWT_SECRET: e2e-smoke-secret-0123456789abcdefghijklmnop
+          GOOGLE_CLIENT_ID: e2e-smoke-client-id
+          GOOGLE_CLIENT_SECRET: e2e-smoke-client-secret
+          # Sin credenciales: nada de email/Telegram en CI.
+          NOTIFICACIONES_ENABLED: "false"
+          # Rate limit fuera del camino del smoke (defaults reales: 300/min
+          # listado; el smoke los cumple, pero un techo enorme elimina la
+          # fragilidad si crecen las specs).
+          AUTH_RATE_INMUEBLES_PER_MINUTE: "100000"
+          AUTH_RATE_SWIPES_PER_MINUTE: "100000"
+        run: |
+          nohup java -jar backend/target/*.jar > backend-lighthouse.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS "http://localhost:8080/api/v1/inmuebles?limit=1" > /dev/null; then
+              echo "Backend arriba tras ${i} intentos"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::El backend no respondio en 120s"
+          tail -n 100 backend-lighthouse.log
+          exit 1
+
+      - name: Instalar dependencias frontend
+        working-directory: frontend
+        run: npm ci
+
+      # Mismo motivo que en el job `e2e`: las fotos reales (frontend/public/media/)
+      # están fuera de git y su ausencia hundiría los scores de Lighthouse.
+      - name: Placeholders de media (galería local ausente en CI)
+        working-directory: frontend
+        run: |
+          b64="UklGRiwAAABXRUJQVlA4ICAAAABwAQCdASoIAAYAAsBMJYwCdAFAAAD+8bjyMNASF+gAAA=="
+          mkdir -p public/media/inmuebles
+          for id in $(seq 1 35); do
+            mkdir -p "public/media/inmuebles/$id"
+            for n in $(seq -w 1 12); do
+              echo "$b64" | base64 -d > "public/media/inmuebles/$id/$n.webp"
+            done
+          done
+          echo "Placeholders: $(find public/media/inmuebles -name '*.webp' | wc -l) archivos"
+
+      - name: Build frontend (produccion)
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8080
+        run: npm run build
+
+      - name: Arrancar frontend (next start :3010) y esperar
+        working-directory: frontend
+        run: |
+          nohup npx next start -p 3010 > ../frontend-lighthouse.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3010 > /dev/null; then
+              echo "Frontend arriba tras ${i} intentos"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::next start no respondio en 60s"
+          tail -n 100 ../frontend-lighthouse.log
+          exit 1
+
+      # Versión fijada en frontend/package.json (devDependency exacta, sin
+      # @latest): el healthcheck de lhci verifica que encuentra Chrome (viene
+      # preinstalado en ubuntu-latest) antes de colectar.
+      - name: Lighthouse CI (SEO/acc/best-practices >= 90)
+        working-directory: frontend
+        run: npx lhci autorun --config=lighthouse.config.js
+
+      # Informes HTML de Lighthouse para depurar el fallo desde el artifact.
+      - name: Subir informes Lighthouse
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lighthouse-report
+          path: |
+            frontend/.lighthouseci/
+            backend-lighthouse.log
+            frontend-lighthouse.log
+          if-no-files-found: ignore
