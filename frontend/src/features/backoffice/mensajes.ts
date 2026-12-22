@@ -13,6 +13,8 @@ export const MENSAJES = {
   cambioEstado: 'No se ha podido cambiar el estado del profesional.',
   inmuebles: 'No se han podido cargar los inmuebles.',
   inmueblesMas: 'No se han podido cargar más inmuebles.',
+  /** Panel de métricas del backoffice (`GET /api/v1/admin/metricas`). */
+  metricas: 'No se han podido cargar las métricas del sistema.',
   borrarInmueble: 'No se ha podido eliminar el inmueble.',
   guardarInmueble: 'No se ha podido guardar el inmueble.',
   detalleInmueble: 'No se ha podido cargar el inmueble.',

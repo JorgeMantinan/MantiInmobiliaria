@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { PanelMetricas } from '@/features/backoffice/components/panel-metricas';
 
 export const metadata: Metadata = {
   title: 'Backoffice | MantiInmobiliaria',
@@ -27,7 +28,11 @@ const TARJETAS = [
   },
 ] as const;
 
-/** Dashboard del backoffice: sólo enlaces (los datos se cargan en cada sección). */
+/**
+ * Dashboard del backoffice: el panel de métricas (cliente, con refresco
+ * manual sobre `GET /api/v1/admin/metricas`) y los enlaces a cada sección
+ * (los listados se cargan al abrirlos).
+ */
 export default function AdminPage() {
   return (
     <section aria-labelledby="titulo-admin">
@@ -37,6 +42,10 @@ export default function AdminPage() {
       <p className="mt-2 text-texto-suave">
         Selecciona una sección para gestionar el portal. Requiere rol de administrador.
       </p>
+
+      <div className="mt-8">
+        <PanelMetricas />
+      </div>
 
       <ul className="mt-8 grid list-none gap-6 sm:grid-cols-2">
         {TARJETAS.map((tarjeta) => (
@@ -54,11 +63,6 @@ export default function AdminPage() {
           </li>
         ))}
       </ul>
-
-      <p className="mt-8 rounded-lg border border-borde bg-superficie-alta p-4 text-sm text-texto-suave">
-        Los datos se cargan al abrir cada sección; este panel no muestra conteos
-        (los endpoints de resumen todavía no existen).
-      </p>
     </section>
   );
 }

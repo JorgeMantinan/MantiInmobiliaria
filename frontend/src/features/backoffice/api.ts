@@ -22,6 +22,7 @@ import type {
   InmuebleEnvio,
   MediaEdicion,
   MediaEnvio,
+  MetricasAdmin,
   PaginaAdmin,
   PaginaAdminInmuebles,
   ProfesionalAdmin,
@@ -32,7 +33,16 @@ const RUTAS = {
   profesionales: '/api/v1/admin/profesionales',
   solicitudes: '/api/v1/admin/solicitudes',
   inmuebles: '/api/v1/admin/inmuebles',
+  metricas: '/api/v1/admin/metricas',
 } as const;
+
+/**
+ * `GET /api/v1/admin/metricas` — 200 `MetricasAdminResponse` (conteos
+ * globales del sistema); 401 sin token, 403 sin rol ADMIN.
+ */
+export function obtenerMetricas(): Promise<MetricasAdmin> {
+  return apiFetch<MetricasAdmin>(RUTAS.metricas);
+}
 
 /**
  * `GET /api/v1/admin/profesionales[?estado=…&page=&size=]` — 200
