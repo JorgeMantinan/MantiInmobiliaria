@@ -108,6 +108,19 @@ Reglas:
 - Cada JVM de suite manti ~30-45 conexiones (pools de 3 × ~10-15 contextos): `docker-compose.yml` sube `max_connections` a 200 para que quepan varias suites a la vez. El aislamiento de BD resuelve el choque de **datos**; el techo de conexiones resuelve el de **slots**.
 - Verificación automática: `TestDatabaseIsolationTest` comprueba que la conexión activa es exactamente `manti_test` (o `manti_test` + sufijo con la variable) y jamás la dev `manti`.
 
+### Grupos de contexto: cómo diferenciarlos y cuándo hace falta
+
+Dos clases `@SpringBootTest` con la **misma clave de contexto** comparten el contexto Spring (y TODOS sus beans) de punta a punta. La clave la forman: las `properties` de `@SpringBootTest`, `@ActiveProfiles`, `@AutoConfigureMockMvc` (cambia el `ImportsContextCustomizer` — con y sin MockMvc son contextos DIFERENTES) y el conjunto de `@MockitoBean`/`@MockitoSpyBean` (cambia el `BeanOverrideContextCustomizer`). `@DirtiesContext` NO forma parte de la clave: sólo vacía la caché.
+
+- **Cómo detectar un grupo**: cada contexto nuevo imprime en el log `Started <Clase> in N seconds`; una clase que **no** imprime la línea heredó el contexto cacheado de otra. Confirma el agrupamiento igualando anotaciones (barrido de deuda técnica #8: 66 clases `@SpringBootTest`, ~35 claves distintas).
+- **Sólo se aisla el estado mutable demostrable**: beans con estado en memoria que una clase MUTA y otra del mismo grupo LEE — colas/executors de email (`passwordResetEmail`, issue #149), gate `noEnviarAntesDe` del dispatcher, contadores Caffeine de rate-limit, flags de espera. Datos sólo en BD con fixtures por test, mocks reseteados por método o límites a 100000 en `application-test.yml` (rate-limit/login apagados) NO son motivo de aislamiento.
+- **Estrategia, de menor a mayor coste**:
+  1. Si sólo **una** clase del grupo toca el bean mutable → nada que hacer.
+  2. Si **2+** clases lo tocan → property inocua en **una** de ellas: `@SpringBootTest(properties = {"...", "manti.test.grupo=outbox-dispatcher-canal"})`. Cada grupo obtiene SU contexto, creado una vez y cacheado: más barato que recrearlo en cada corrida. La property no la lee nadie; sólo diferencia la clave.
+  3. Último recurso: `@DirtiesContext(BEFORE_CLASS)` (patrón del fix del issue #149) sólo cuando una property no basta — obliga a re crear el contexto compartido en cada corrida (~1,3 s extra).
+- **Coste y techo**: cada contexto nuevo ~1-1,5 s + 3 conexiones Hikari (`minimum-idle: 3` en `application-test.yml`). La caché de contextos (máx. 32 por defecto) acota el pico a ~96 conexiones: respeta ese techo al añadir grupos (el Postgres del CI admite 100; el de `docker-compose.yml`, 200).
+- **Javadoc obligatorio** en cada clase cambiada: qué bean mutable comparte y por qué la property (o el `@DirtiesContext`).
+
 ### Checklist antes de PR
 
 - [ ] Código nuevo con tests (unidad + integración API donde aplique); sin ellos no pasa a develop
