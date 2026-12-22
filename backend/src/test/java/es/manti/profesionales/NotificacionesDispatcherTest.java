@@ -32,6 +32,11 @@ import static org.mockito.Mockito.verify;
  * <p>Propiedades propias de esta clase: notificaciones ACTIVAS (el perfil test
  * las trae apagadas) y planificador desactivado, de modo que el único que
  * despacha es la propia prueba.</p>
+ *
+ * <p>Esta clase conserva la clave de contexto original; su gemela
+ * {@link NotificacionesDispatcherCanalTest} (que impone el gate
+ * {@code noEnviarAntesDe} del dispatcher) quedó aislada con la property
+ * {@code manti.test.grupo} — deuda técnica #8, ver el javadoc de esa clase.</p>
  */
 @SpringBootTest(properties = "manti.notificaciones.enabled=true")
 @ActiveProfiles("test")

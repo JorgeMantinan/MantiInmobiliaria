@@ -9,7 +9,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -38,27 +37,36 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Llena la cola con 102 tareas bloqueadas (2 hilos + 100 de cola): la
  * siguiente entrega —la del listener AFTER_COMMIT— es rechazada.</p>
  *
- * <p><b>Contexto propio (issue #149).</b> Esta clase manipula el executor
- * compartido a llenar, así que NO puede heredar el contexto Spring (ni la
- * cola, ni los hilos, ni el resto del estado) de
+ * <p><b>Contexto propio (issue #149, barrido de deuda técnica #8).</b> Esta
+ * clase manipula el executor compartido a llenar, así que NO puede heredar el
+ * contexto Spring (ni la cola, ni los hilos, ni el resto del estado) de
  * {@link PasswordResetAsyncEnvioTest}, con la que comparte anotaciones y,
  * por tanto, clave de caché de contextos de test. En CI el flakiness
  * correlacionaba al 100 % con la reutilización del contexto: al correr
  * después de {@code PasswordResetAsyncEnvioTest} el test fallaba
  * ({@code expected: 0 but was: 1} — la entrega del listener no era
  * rechazada y el token sobrevivía) y al arrancar contexto propio pasaba.
- * {@code @DirtiesContext(BEFORE_CLASS)} vacía la caché de contextos antes
- * de la clase: siempre arranca virgen, en el orden de ejecución que sea.
- * Awaitility no aplica aquí: todas las aserciones son síncronas tras el
+ * Bean mutable en juego: el {@link ThreadPoolTaskExecutor}
+ * {@code passwordResetEmail} (cola acotada a 100 + 2 hilos), que esta clase
+ * deja LLENO.</p>
+ *
+ * <p>El aislamiento es por <b>clave de contexto</b>: la property inocua
+ * {@code manti.test.grupo} diferencia esta clase de
+ * {@code PasswordResetAsyncEnvioTest}, así cada una recibe SU contexto
+ * (creado una sola vez y cacheado). Sustituye al
+ * {@code @DirtiesContext(BEFORE_CLASS)} original del fix de #149, que
+ * vaciaba la caché y obligaba a RECREAR el contexto compartido en cada
+ * corrida (~1,3 s extra y cero determinismo para la otra clase). Awaitility
+ * no aplica aquí: todas las aserciones son síncronas tras el
  * {@code perform}; la carrera era de ESTADO heredado, no de temporización.</p>
  */
 @SpringBootTest(properties = {
         "auth.password-reset.sync=false",
-        "manti.notificaciones.enabled=true"
+        "manti.notificaciones.enabled=true",
+        "manti.test.grupo=password-reset-executor-lleno"
 })
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_CLASS)
 class PasswordResetExecutorLlenoTest {
 
     private static final String FORGOT = "/api/v1/auth/password/forgot";
@@ -87,7 +95,7 @@ class PasswordResetExecutorLlenoTest {
     @Test
     void forgot_conElExecutorLleno_devuelve202YRetiraElToken() throws Exception {
         // Llena el executor HASTA que rechace (2 hilos + 100 de cola): el
-        // contexto es SIEMPRE propio y virgen (@DirtiesContext BEFORE_CLASS,
+        // contexto es SIEMPRE propio y virgen (property manti.test.grupo,
         // issue #149), así que el estado inicial es determinista — el que se
         // quiere probar. Las tareas bloqueadas no terminan hasta el @AfterEach.
         int presentadas = 0;
