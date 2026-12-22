@@ -110,6 +110,16 @@ public interface NotificacionOutboxJpaRepository extends JpaRepository<Notificac
     long enviadasDesde(@Param("desde") Instant desde);
 
     /**
+     * Conteo por estado para el panel del backoffice (UNA query, sin N+1):
+     * filas {@code [estado, conteo]} — el {@code Map} directo NO vale, Spring
+     * Data lo trata como resultado único y con varios estados la query ronda
+     * el {@code singleResult}. Los estados sin filas no aparecen; el servicio
+     * los lee en 0.
+     */
+    @Query("SELECT f.estado, COUNT(f) FROM NotificacionOutbox f GROUP BY f.estado")
+    List<Object[]> contarPorEstado();
+
+    /**
      * Barrido de retención del outbox: sólo filas TERMINADAS y antiguas.
      *
      * <p><b>ENVIADA se ancla en el ENVÍO REAL</b>, no en la creación:
