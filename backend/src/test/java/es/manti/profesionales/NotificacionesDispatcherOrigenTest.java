@@ -38,6 +38,10 @@ class NotificacionesDispatcherOrigenTest {
     private static final String IP_SATURADA = "203.0.113.7";
     private static final String IP_LIBRE = "198.51.100.9";
 
+    /** Dos IPs distintas YA presentes en la ventana (issue #172). */
+    private static final String IP_UNA = "198.51.100.11";
+    private static final String IP_DOS = "203.0.113.22";
+
     @MockitoBean
     private EmailNotificadorPort email;
 
@@ -101,6 +105,33 @@ class NotificacionesDispatcherOrigenTest {
         assertThat(entero(saturada3, "intentos")).isZero();
     }
 
+    /**
+     * Conteo por origen MULTI-FILA (issue #172): con DOS IPs distintas que ya
+     * enviaron en la ventana de 1 h, la query de apoyo devuelve DOS filas.
+     *
+     * <p>Sin el fix la firma {@code Map<String,Long>} de Spring Data (que sólo
+     * admite UNA fila) lanza {@code IncorrectResultSizeDataAccessException} y
+     * la pasada de despacho revienta — ninguna de las dos IPs llegaría a
+     * despachar. Con el fix el conteo devuelve ambas y cada IP gasta SU cupo
+     * restante (1 de 2) sin excepción.</p>
+     */
+    @Test
+    void despachar_conDosIpsQueYaEnviaronEnLaVentana_conteaAmbasYSigueEnviando() {
+        // Las dos IPs ya gastaron 1 de sus 2 envíos en la ventana.
+        insertarEnviada(IP_UNA);
+        insertarEnviada(IP_DOS);
+        // …y a cada una le queda UNA fila PENDIENTE por despachar.
+        long pendienteUna = insertar(IP_UNA);
+        long pendienteDos = insertar(IP_DOS);
+
+        dispatcher.despachar();
+
+        // El conteo multi-IP no revienta y cada IP gasta su cupo restante.
+        assertThat(FixturesProfesionales.estadoOutbox(jdbc, pendienteUna)).isEqualTo("ENVIADA");
+        assertThat(FixturesProfesionales.estadoOutbox(jdbc, pendienteDos)).isEqualTo("ENVIADA");
+        verify(email, times(2)).enviar(anyString(), anyString(), anyString());
+    }
+
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
@@ -112,6 +143,18 @@ class NotificacionesDispatcherOrigenTest {
                      asunto, cuerpo, estado, intentos, origen_ip)
                 VALUES (?, 'EMAIL', 'PROFESIONAL', ?, ?, 'Asunto de prueba',
                         '<p>Cuerpo de prueba</p>', 'PENDIENTE', 0, ?)
+                RETURNING id
+                """, Long.class, solicitud, profesional, DESTINO, origenIp);
+    }
+
+    /** Envío YA contado en la ventana de 1 h (cuenta para el techo por IP). */
+    private long insertarEnviada(String origenIp) {
+        return jdbc.queryForObject("""
+                INSERT INTO notificaciones_outbox
+                    (solicitud_id, canal, destinatario_tipo, destinatario_id, destino,
+                     asunto, cuerpo, estado, intentos, enviado_en, origen_ip)
+                VALUES (?, 'EMAIL', 'PROFESIONAL', ?, ?, 'Asunto de prueba',
+                        '<p>Cuerpo de prueba</p>', 'ENVIADA', 1, NOW(), ?)
                 RETURNING id
                 """, Long.class, solicitud, profesional, DESTINO, origenIp);
     }
