@@ -266,6 +266,13 @@ jobs:
           # fragilidad si crecen las specs).
           AUTH_RATE_INMUEBLES_PER_MINUTE: "100000"
           AUTH_RATE_SWIPES_PER_MINUTE: "100000"
+          # Los specs de flujos criticos dan de alta cuentas reales, entran
+          # con ellas y envian una solicitud por ejecucion: sin subirlos, los
+          # defaults (5/min registro, 10/min login, 10/hora solicitudes)
+          # convertirian un retry en un 429 espurio.
+          AUTH_RATE_REGISTER_PER_MINUTE: "60"
+          AUTH_RATE_LOGIN_PER_MINUTE: "60"
+          AUTH_RATE_SOLICITUDES_PER_HOUR: "100"
         run: |
           nohup java -jar backend/target/*.jar > backend-e2e.log 2>&1 &
           for i in $(seq 1 60); do
@@ -278,6 +285,30 @@ jobs:
           echo "::error::El backend no respondio en 120s"
           tail -n 100 backend-e2e.log
           exit 1
+
+      # El seed sólo conserva el HASH de admin@manti.dev (la contraseña no
+      # está en el repo: ver README), así que el E2E del backoffice necesita
+      # una cuenta ADMIN propia. Se da de alta en la BD EFÍMERA de este job
+      # —registro + promoción por SQL— y sus credenciales sólo viven en el
+      # entorno del job vía GITHUB_ENV: nunca se commitea ningún secreto.
+      - name: Provisionar la cuenta admin del E2E
+        env:
+          E2E_ADMIN_EMAIL: e2e-admin@example.com
+        run: |
+          ADMIN_PASS="E2e-$(openssl rand -hex 12)"
+          curl -fsS -X POST http://localhost:8080/api/v1/auth/register \
+            -H 'Content-Type: application/json' \
+            -H 'X-Requested-With: XMLHttpRequest' \
+            -d "{\"nombre\":\"E2E Admin\",\"email\":\"${E2E_ADMIN_EMAIL}\",\"password\":\"${ADMIN_PASS}\"}" > /dev/null
+          PSQL="psql -h localhost -U manti -d manti"
+          command -v psql > /dev/null || PSQL="docker exec $(docker ps -qf publish=5432) psql -U manti -d manti"
+          PROMOVIDOS=$(PGPASSWORD=manti_dev $PSQL -tAc "UPDATE usuarios SET rol='ADMIN' WHERE email='${E2E_ADMIN_EMAIL}'")
+          if [ "$PROMOVIDOS" != "UPDATE 1" ]; then
+            echo "::error::No se pudo promover la cuenta admin del E2E (${PROMOVIDOS})"
+            exit 1
+          fi
+          echo "E2E_ADMIN_EMAIL=${E2E_ADMIN_EMAIL}" >> "$GITHUB_ENV"
+          echo "E2E_ADMIN_PASSWORD=${ADMIN_PASS}" >> "$GITHUB_ENV"
 
       - name: Instalar dependencias frontend
         working-directory: frontend
