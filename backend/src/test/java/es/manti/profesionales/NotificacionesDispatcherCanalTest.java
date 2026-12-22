@@ -34,8 +34,26 @@ import static org.mockito.Mockito.verify;
  * <p>El lado del 429 como fallo reintentable con espera lo cubren
  * {@code BrevoEmailAdapterTest} y {@code TelegramBotAdapterTest}; el tope
  * superior de la espera, {@code NotificacionesDispatcherEsperaTest}.</p>
+ *
+ * <p><b>Contexto propio (deuda técnica #8, barrido de contextos).</b> Esta
+ * clase y {@link NotificacionesDispatcherTest} comparten la MISMA clave de
+ * caché de contextos (mismas properties, mismo perfil y los mismos
+ * {@code @MockitoBean}), así que heredan el MISMO bean
+ * {@link NotificacionesDispatcher}, que guarda estado mutable en memoria:
+ * el gate {@code noEnviarAntesDe} por canal (esta clase lo IMPONE con el 429
+ * de un Retry-After de 1 h) y el flag {@code alertaTopeEmitida}. Sin
+ * aislamiento, una corrida de esta clase dejaba el gate de EMAIL silenciado
+ * para los tests de {@code NotificacionesDispatcherTest} si el reinicio de
+ * {@code @BeforeEach/@AfterEach} no llegaba a ejecutarse (el orden de
+ * ejecución de JUnit no está garantizado). La property inocua
+ * {@code manti.test.grupo} separa las claves de contexto: cada clase
+ * recibe SU dispatcher, sin pagar la recreación de un
+ * {@code @DirtiesContext}.</p>
  */
-@SpringBootTest(properties = "manti.notificaciones.enabled=true")
+@SpringBootTest(properties = {
+        "manti.notificaciones.enabled=true",
+        "manti.test.grupo=outbox-dispatcher-canal"
+})
 @ActiveProfiles("test")
 class NotificacionesDispatcherCanalTest {
 
