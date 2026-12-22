@@ -45,5 +45,8 @@ next-env.d.ts
 /test-results/
 /playwright-report/
 
+# lighthouse-ci (informes de `npx lhci autorun`)
+/.lighthouseci/
+
 # fotos locales generadas con la IA local (scripts/generar-media-inmuebles.mjs)
 /public/media/
