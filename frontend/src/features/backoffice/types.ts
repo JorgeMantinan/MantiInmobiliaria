@@ -139,6 +139,24 @@ export type SolicitudAdmin = Readonly<{
   creadoEn: string;
 }>;
 
+/**
+ * `MetricasAdminResponse` del backend (`GET /api/v1/admin/metricas`):
+ * conteos globales del sistema para el panel del backoffice. Cada campo es un
+ * COUNT barato; `generadoEn` es el instante ISO-8601 del cómputo.
+ */
+export type MetricasAdmin = Readonly<{
+  notificacionesPendientes: number;
+  notificacionesEnviadas: number;
+  notificacionesFallidas: number;
+  solicitudesNuevas: number;
+  solicitudesCerradas: number;
+  alertasActivas: number;
+  inmueblesTotales: number;
+  inmueblesEliminados: number;
+  usuariosTotales: number;
+  generadoEn: string;
+}>;
+
 /** Guard de lectura de la query `?estado=` (cualquier otro valor ⇒ pestaña por defecto). */
 export function esEstadoProfesional(valor: string | null | undefined): valor is EstadoProfesional {
   return ESTADOS_PROFESIONAL.includes(valor as EstadoProfesional);
