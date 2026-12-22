@@ -3,6 +3,7 @@ package es.manti.profesionales.infra.adapter;
 import es.manti.profesionales.domain.CanalNotificacion;
 import es.manti.profesionales.domain.EstadoNotificacion;
 import es.manti.profesionales.domain.NotificacionOutbox;
+import es.manti.profesionales.domain.OrigenConteo;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Pageable;
@@ -16,7 +17,6 @@ import org.springframework.data.repository.query.Param;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 
 /** Repositorio JPA del outbox (implementación interna del puerto). */
 public interface NotificacionOutboxJpaRepository extends JpaRepository<NotificacionOutbox, Long> {
@@ -55,13 +55,23 @@ public interface NotificacionOutboxJpaRepository extends JpaRepository<Notificac
                                         @Param("topePorOrigen") int topePorOrigen,
                                         Pageable pageable);
 
-    /** Envíos de la ventana agrupados por IP de origen (techo por origen, issue #143). */
+    /**
+     * Envíos de la ventana agrupados por IP de origen (techo por origen,
+     * issue #143).
+     *
+     * <p><b>Multi-fila por diseño (issue #172)</b>: con 2+ IPs distintas en la
+     * ventana la query devuelve 2+ filas y Spring Data sólo admite un
+     * {@code Map} de retorno con EXACTAMENTE UNA fila
+     * ({@code IncorrectResultSizeDataAccessException}). Se devuelve
+     * {@code List<OrigenConteo>} y el adaptador traduce a {@code Map}.</p>
+     */
     @Query("""
-            SELECT f.origenIp, COUNT(f) FROM NotificacionOutbox f
+            SELECT new es.manti.profesionales.domain.OrigenConteo(f.origenIp, COUNT(f))
+            FROM NotificacionOutbox f
             WHERE f.enviadoEn >= :desde AND f.origenIp IN :origenes
             GROUP BY f.origenIp
             """)
-    Map<String, Long> enviadasPorOrigen(@Param("desde") Instant desde,
+    List<OrigenConteo> enviadasPorOrigen(@Param("desde") Instant desde,
                                         @Param("origenes") Collection<String> origenes);
 
     /** UPDATE masivo (sin cargar la entidad): sólo la fila marcada. */

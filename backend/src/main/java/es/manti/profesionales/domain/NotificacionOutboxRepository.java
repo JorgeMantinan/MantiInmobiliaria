@@ -49,6 +49,10 @@ public interface NotificacionOutboxRepository {
      * simultánea es ≤ LOTE×N filas por IP (mismo criterio que el tope
      * global).</p>
      *
+     * <p>El mapa es MULTI-FILA en origen (una entrada por IP con envíos en
+     * la ventana): lo construye el adaptador a partir de su proyección
+     * {@code List<OrigenConteo>} (issue #172).</p>
+     *
      * @param desde   inicio de la ventana (hace 1 hora)
      * @param origenes IPs no nulas presentes en el lote
      * @return envíos por IP; una clave por cada IP que haya enviado en la ventana
