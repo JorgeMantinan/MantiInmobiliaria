@@ -4,6 +4,30 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-26
+
+### Added
+
+- MIT license (`LICENSE`, READMEs, OpenAPI `info.license`, redocly rule enabled) (#162).
+- Test database isolation per worktree via `MANTI_TEST_DB_SUFFIX` (parallel agents no longer collide), exercised by the CI backend job; Postgres `max_connections=200` for local suites (#164).
+- Daily purge of terminal `notificaciones_outbox` rows (ENVIADA >30d, FALLIDA >60d, PENDIENTE never) closing the `origen_ip` PII retention, plus scan index `V18` (#165).
+- CORS origin patterns for Vercel frontend previews, anchored to the unique team scope (`https://mantiinmobiliaria-*-manti.vercel.app`) with a shared-platform denylist, and `CookieEndpointOriginFilter` requiring **exact** origins on `/auth/refresh` + `/logout` (closes session-theft vector) (#166).
+- Lighthouse CI job asserting SEO/accessibility/best-practices ≥ 90 on `/`, `/inmuebles` and a property page (performance reported, not gating) (#169).
+- Spring test context groups documented and isolated: dispatcher-gate and reset-executor suites no longer share mutable beans (#170).
+- Admin system metrics endpoint `GET /api/v1/admin/metricas` and backoffice metrics panel (#171).
+- E2E coverage expanded from 9 to 18 specs: registration/login, authenticated swipe, quote request flow and backoffice access with the deleted filter (#174).
+
+### Changed
+
+- User registration responds an indistinguishable `202` (anti-enumeration, mirroring #133) with auto-login on the web form; the enumerable `409` and `EmailYaRegistradoException` are gone; ADR 0001 records the security exception to the no-breaking-v1 rule (#167).
+- `ALLOWED_ORIGINS` in Vercel now includes the preview pattern (configuration change, verified against Spring's origin validation).
+
+### Fixed
+
+- `enviadasPorOrigen` no longer crashes the notification dispatcher with two or more origins in the window (Spring Data `Map` required a single row) — now a typed `OrigenConteo` list (#173).
+
+[1.5.0]: https://github.com/JorgeMantinan/MantiInmobiliaria/compare/v1.4.0...v1.5.0
+
 ## [1.4.0] - 2026-12-21
 
 ### Added
