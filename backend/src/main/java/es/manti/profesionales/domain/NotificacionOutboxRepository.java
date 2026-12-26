@@ -49,6 +49,10 @@ public interface NotificacionOutboxRepository {
      * simultánea es ≤ LOTE×N filas por IP (mismo criterio que el tope
      * global).</p>
      *
+     * <p>El mapa es MULTI-FILA en origen (una entrada por IP con envíos en
+     * la ventana): lo construye el adaptador a partir de su proyección
+     * {@code List<OrigenConteo>} (issue #172).</p>
+     *
      * @param desde   inicio de la ventana (hace 1 hora)
      * @param origenes IPs no nulas presentes en el lote
      * @return envíos por IP; una clave por cada IP que haya enviado en la ventana
@@ -91,4 +95,20 @@ public interface NotificacionOutboxRepository {
      * @return envíos en la ventana
      */
     long enviadasDesde(Instant desde);
+
+    /**
+     * Barrido de retención del outbox (la acción vive en
+     * {@code NotificacionOutboxPurgaService}, en {@code application}).
+     *
+     * <p>Sólo borra filas <b>terminadas</b>: {@code ENVIADA} hace más de
+     * {@code dias} desde su envío real ({@code enviado_en}, con
+     * {@code COALESCE} sobre {@code creado_en}) y {@code FALLIDA} hace más de
+     * {@code dias × 2} desde su creación. Las filas {@code PENDIENTE}
+     * —reintentando o esperando cuota— <b>jamás</b> se tocan: aún representan
+     * trabajo por entregar.</p>
+     *
+     * @param dias retención base en días (la de {@code FALLIDA} es el doble)
+     * @return número de filas borradas
+     */
+    int purgarTerminadas(int dias);
 }

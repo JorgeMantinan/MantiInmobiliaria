@@ -286,7 +286,7 @@ class PasswordResetApiTest {
     @Test
     void reset_revocaTodaLaFamiliaDeRefreshTokens() throws Exception {
         String email = emailNuevo();
-        // Registro (cookie 1) + refresh (cookie 2): dos tokens vivos de la misma familia.
+        // Login (cookie 1) + refresh (cookie 2): dos tokens vivos de la misma familia.
         CookieFamily familia = registrarYRefrescar(email);
         String token = pedirEnlace(email);
 
@@ -470,12 +470,23 @@ class PasswordResetApiTest {
                         .content("""
                                 {"nombre":"Ana Test","email":"%s","password":"%s"}
                                 """.formatted(email, PASSWORD)))
-                .andExpect(status().isCreated())
+                .andExpect(status().isAccepted())
                 .andReturn();
     }
 
+    /**
+     * El registro ya no emite sesión (anti-enumeración, deuda #4): la cookie
+     * de refresh sale del LOGIN con las mismas credenciales.
+     */
     private CookieFamily registrarYRefrescar(String email) throws Exception {
-        Cookie original = registrar(email).getResponse().getCookie("refresh_token");
+        registrar(email);
+        Cookie original = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","password":"%s"}
+                                """.formatted(email, PASSWORD)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getCookie("refresh_token");
         assertThat(original).isNotNull();
         Cookie refrescada = mockMvc.perform(post("/api/v1/auth/refresh")
                         .cookie(original)

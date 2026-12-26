@@ -55,7 +55,7 @@ class AuthFlowTest {
     void flujoCompleto_registrar_login_me_refresh_conRotacion_y_logout_devuelve200() throws Exception {
         String email = emailNuevo();
 
-        // 1) Registro (auto-login): access token en body + refresh cookie
+        // 1) Registro (202 genérico, sin sesión) + login con las mismas credenciales
         Sesion registro = registrar(email);
 
         // 2) Login con las credenciales correctas
@@ -422,7 +422,7 @@ class AuthFlowTest {
     }
 
     @Test
-    void register_emailDuplicado_devuelve409() throws Exception {
+    void register_emailDuplicado_devuelve202GenericoSinSesion() throws Exception {
         String email = emailNuevo();
         registrar(email);
 
@@ -431,8 +431,9 @@ class AuthFlowTest {
                         .content("""
                                 {"nombre":"Otra Persona","email":"%s","password":"%s"}
                                 """.formatted(email, PASSWORD)))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail").value("El email ya está registrado"));
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.mensaje").isString())
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
     }
 
     @Test
@@ -477,18 +478,30 @@ class AuthFlowTest {
         return "it-" + UUID.randomUUID() + "@example.com";
     }
 
+    /**
+     * Registro (SIEMPRE 202 genérico sin sesión: anti-enumeración, deuda #4)
+     * + login con las MISMAS credenciales para obtener la sesión.
+     */
     private Sesion registrar(String email) throws Exception {
-        MvcResult resultado = mockMvc.perform(post("/api/v1/auth/register")
+        mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"nombre":"Ana Test","email":"%s","password":"%s"}
                                 """.formatted(email, PASSWORD)))
-                .andExpect(status().isCreated())
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.mensaje").isString())
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+        MvcResult login = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"%s","password":"%s"}
+                                """.formatted(email, PASSWORD)))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.user.email").value(email))
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, containsString("refresh_token=")))
                 .andReturn();
-        return sesionDesde(resultado);
+        return sesionDesde(login);
     }
 
     private Sesion sesionDesde(MvcResult resultado) throws Exception {

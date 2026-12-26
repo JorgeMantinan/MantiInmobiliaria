@@ -3,6 +3,7 @@ package es.manti.config;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.info.License;
 import io.swagger.v3.oas.models.media.ArraySchema;
 import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.ObjectSchema;
@@ -28,7 +29,8 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("MantiInmobiliaria API")
                         .version("v1")
-                        .description("API del portal inmobiliario MantiInmobiliaria"))
+                        .description("API del portal inmobiliario MantiInmobiliaria")
+                        .license(new License().name("MIT").url("https://opensource.org/licenses/MIT")))
                 .components(new Components().addSecuritySchemes("bearerAuth",
                         new SecurityScheme()
                                 .type(SecurityScheme.Type.HTTP)

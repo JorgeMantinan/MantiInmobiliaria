@@ -2,6 +2,9 @@ openapi: 3.1.0
 info:
   title: MantiInmobiliaria API
   description: API del portal inmobiliario MantiInmobiliaria
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
   version: v1
 servers:
 - url: http://localhost:8080
@@ -10,6 +13,9 @@ tags:
 - name: Telegram (admin)
   description: "Diagnóstico del bot de Telegram: chats que han escrito al bot (requiere\
     \ rol ADMIN)"
+- name: Métricas (admin)
+  description: Conteos globales del sistema para el panel del backoffice (requiere
+    rol ADMIN)
 - name: Alertas
   description: "Alertas de búsqueda del usuario: guardar los filtros del listado y\
     \ recibir aviso de los inmuebles nuevos que encajan"
@@ -361,10 +367,12 @@ paths:
     post:
       tags:
       - Auth
-      summary: Registra un usuario y le devuelve la sesión (auto-login)
+      summary: Registra un usuario (respuesta idéntica exista o no el email)
       description: "El password se comprueba contra las filtraciones públicas de Have\
         \ I Been Pwned (k-anonymity, issue #10): si aparece, se responde 400 con `errors[0].field\
-        \ = password`."
+        \ = password`. La respuesta es SIEMPRE 202 con el mismo cuerpo, también si\
+        \ el email ya estaba registrado (sin enumeración de emails); el registro ya\
+        \ no emite sesión, para entrar hay que llamar a `POST /api/v1/auth/login`."
       operationId: registrar
       requestBody:
         content:
@@ -373,12 +381,13 @@ paths:
               $ref: "#/components/schemas/RegistroRequest"
         required: true
       responses:
-        "201":
-          description: Usuario creado; sesión emitida
+        "202":
+          description: Registro recibido (respuesta idéntica si el email ya estaba
+            registrado)
           content:
             '*/*':
               schema:
-                $ref: "#/components/schemas/AuthResponse"
+                $ref: "#/components/schemas/RegistroResponse"
         "400":
           description: Validación fallida o contraseña comprometida en filtraciones
             públicas (ProblemDetail)
@@ -387,7 +396,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
         "409":
-          description: Email ya registrado
+          description: Conflicto de integridad ajeno al email (no depende de su existencia;
+            nunca revela si el email estaba registrado)
           content:
             '*/*':
               schema:
@@ -1959,6 +1969,38 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
       security:
       - bearerAuth: []
+  /api/v1/admin/metricas:
+    get:
+      tags:
+      - Métricas (admin)
+      summary: Obtiene las métricas globales del sistema
+      description: "Conteos baratos para el panel del backoffice: notificaciones del\
+        \ outbox por estado (`PENDIENTE`/`ENVIADA`/`FALLIDA`), solicitudes por estado\
+        \ (`NUEVA`/`CERRADA`), alertas de búsqueda activas, inmuebles totales y borrados\
+        \ lógicamente, y usuarios totales. `generadoEn` marca el instante del cómputo\
+        \ (ISO-8601)."
+      operationId: obtenerMetricas
+      responses:
+        "200":
+          description: Conteos del sistema
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/MetricasAdminResponse"
+        "401":
+          description: Sin token
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Token sin rol ADMIN
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+      security:
+      - bearerAuth: []
   /api/v1/swipes/favoritos/{inmuebleId}:
     delete:
       tags:
@@ -2439,6 +2481,11 @@ components:
       - email
       - nombre
       - password
+    RegistroResponse:
+      type: object
+      properties:
+        mensaje:
+          type: string
     AuthResponse:
       type: object
       description: "Sesión emitida: access token en body + refresh token en cookie\
@@ -3070,6 +3117,50 @@ components:
         creadoEn:
           type: string
           format: date-time
+    MetricasAdminResponse:
+      type: object
+      description: Conteos globales del sistema para el panel del backoffice
+      properties:
+        notificacionesPendientes:
+          type: integer
+          format: int64
+          description: Notificaciones del outbox en estado PENDIENTE (por entregar)
+        notificacionesEnviadas:
+          type: integer
+          format: int64
+          description: Notificaciones del outbox en estado ENVIADA
+        notificacionesFallidas:
+          type: integer
+          format: int64
+          description: Notificaciones del outbox en estado FALLIDA
+        solicitudesNuevas:
+          type: integer
+          format: int64
+          description: Solicitudes de presupuesto en estado NUEVA
+        solicitudesCerradas:
+          type: integer
+          format: int64
+          description: Solicitudes de presupuesto en estado CERRADA
+        alertasActivas:
+          type: integer
+          format: int64
+          description: Alertas de búsqueda activas
+        inmueblesTotales:
+          type: integer
+          format: int64
+          description: "Total de inmuebles, borrados lógicos incluidos"
+        inmueblesEliminados:
+          type: integer
+          format: int64
+          description: Inmuebles borrados lógicamente (eliminado_en no nulo)
+        usuariosTotales:
+          type: integer
+          format: int64
+          description: Total de usuarios registrados
+        generadoEn:
+          type: string
+          format: date-time
+          description: Instante ISO-8601 en que se calcularon los conteos
     CursorPageInmuebleAdminSummary:
       type: object
       description: Página de un listado paginado

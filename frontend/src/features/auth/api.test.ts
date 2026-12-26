@@ -61,16 +61,40 @@ describe('apiLogin', () => {
 });
 
 describe('apiRegister', () => {
+  it('devuelve_el_mensaje_del_202_sin_guardar_sesion', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          mensaje:
+            'Registro recibido: si el email no estaba registrado, tu cuenta ya está creada; inicia sesión con tu email y contraseña.',
+        }),
+        { status: 202, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const resultado = await apiRegister({
+      nombre: 'Ana',
+      email: 'ana@example.com',
+      password: 'secreto123',
+    });
+
+    expect(resultado.mensaje).toContain('Registro recibido');
+    expect(haySesion()).toBe(false);
+    const [ruta, init] = fetchMock.mock.calls[0];
+    expect(ruta).toContain('/api/v1/auth/register');
+    expect(init?.method).toBe('POST');
+  });
+
   it('parsea_el_problemdetail_como_ApiError_con_title_y_detail', async () => {
-    fetchMock.mockResolvedValueOnce(problem(409, 'conflicto', 'El email ya está registrado'));
+    fetchMock.mockResolvedValueOnce(problem(400, 'Validación fallida', '1 campo inválido'));
 
     await expect(
       apiRegister({ nombre: 'Ana', email: 'ana@example.com', password: 'secreto123' }),
     ).rejects.toEqual(
       expect.objectContaining({
-        status: 409,
-        title: 'conflicto',
-        detail: 'El email ya está registrado',
+        status: 400,
+        title: 'Validación fallida',
+        detail: '1 campo inválido',
       }),
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);

@@ -7,6 +7,7 @@ import es.manti.usuarios.api.dto.OAuth2TokenRequest;
 import es.manti.usuarios.api.dto.PasswordForgotRequest;
 import es.manti.usuarios.api.dto.PasswordResetRequest;
 import es.manti.usuarios.api.dto.RegistroRequest;
+import es.manti.usuarios.api.dto.RegistroResponse;
 import es.manti.usuarios.api.dto.UsuarioSummary;
 import es.manti.usuarios.application.AuthProperties;
 import es.manti.usuarios.application.AuthResult;
@@ -65,27 +66,42 @@ public class AuthController {
     private final AuthMapper mapper;
     private final AuthProperties properties;
 
+    /**
+     * Aviso idéntico en CUALQUIER caso (deuda técnica #4): ni el status ni
+     * el cuerpo distinguen si el email ya estaba registrado. El registro ya
+     * NO emite sesión (eso era el oráculo): para entrar, el cliente pide la
+     * sesión con {@code POST /api/v1/auth/login}.
+     */
+    static final String MENSAJE_REGISTRO =
+            "Registro recibido: si el email no estaba registrado, tu cuenta ya está creada; "
+                    + "inicia sesión con tu email y contraseña.";
+
     @PostMapping("/register")
     @SecurityRequirements   // endpoint público: security: [] en la spec
-    @Operation(summary = "Registra un usuario y le devuelve la sesión (auto-login)",
+    @Operation(summary = "Registra un usuario (respuesta idéntica exista o no el email)",
             description = "El password se comprueba contra las filtraciones públicas de Have I "
                     + "Been Pwned (k-anonymity, issue #10): si aparece, se responde 400 con "
-                    + "`errors[0].field = password`.")
+                    + "`errors[0].field = password`. La respuesta es SIEMPRE 202 con el mismo "
+                    + "cuerpo, también si el email ya estaba registrado (sin enumeración de "
+                    + "emails); el registro ya no emite sesión, para entrar hay que llamar a "
+                    + "`POST /api/v1/auth/login`.")
     @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Usuario creado; sesión emitida"),
+            @ApiResponse(responseCode = "202", description = "Registro recibido (respuesta idéntica "
+                    + "si el email ya estaba registrado)"),
             @ApiResponse(responseCode = "400", description = "Validación fallida o contraseña "
                     + "comprometida en filtraciones públicas (ProblemDetail)",
                     content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
-            @ApiResponse(responseCode = "409", description = "Email ya registrado",
+            @ApiResponse(responseCode = "409", description = "Conflicto de integridad ajeno al "
+                    + "email (no depende de su existencia; nunca revela si el email estaba "
+                    + "registrado)",
                     content = @Content(schema = @Schema(implementation = ProblemDetail.class))),
             @ApiResponse(responseCode = "429", description = "Demasiados intentos (rate limit)",
                     content = @Content(schema = @Schema(implementation = ProblemDetail.class)))})
-    public ResponseEntity<AuthResponse> registrar(@Valid @RequestBody RegistroRequest request) {
-        AuthResult result = authService.registrar(
+    public ResponseEntity<RegistroResponse> registrar(@Valid @RequestBody RegistroRequest request) {
+        authService.registrar(
                 new RegistroCommand(request.nombre(), request.email(), request.password()));
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .header(HttpHeaders.SET_COOKIE, cookieSesion(result.refreshToken()).toString())
-                .body(mapper.toResponse(result));
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(new RegistroResponse(MENSAJE_REGISTRO));
     }
 
     @PostMapping("/login")

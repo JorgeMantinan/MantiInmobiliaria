@@ -66,7 +66,7 @@ class PasswordResetCarreraTest {
                         .content("""
                                 {"nombre":"Ana Test","email":"%s","password":"secreto123"}
                                 """.formatted(email)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isAccepted());
 
         // A partir de aquí la relectura por id (con bloqueo) "no encuentra" la cuenta.
         doReturn(Optional.empty()).when(usuarios).buscarConBloqueoPorId(any());

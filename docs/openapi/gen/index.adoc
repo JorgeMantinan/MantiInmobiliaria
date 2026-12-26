@@ -802,11 +802,11 @@ endif::internal-generation[]
 
 `POST /api/v1/auth/register`
 
-Registra un usuario y le devuelve la sesión (auto-login)
+Registra un usuario (respuesta idéntica exista o no el email)
 
 ===== Description
 
-El password se comprueba contra las filtraciones públicas de Have I Been Pwned (k-anonymity, issue #10): si aparece, se responde 400 con `errors[0].field = password`.
+El password se comprueba contra las filtraciones públicas de Have I Been Pwned (k-anonymity, issue #10): si aparece, se responde 400 con `errors[0].field = password`. La respuesta es SIEMPRE 202 con el mismo cuerpo, también si el email ya estaba registrado (sin enumeración de emails); el registro ya no emite sesión, para entrar hay que llamar a `POST /api/v1/auth/login`.
 
 
 // markup not found, no include::{specDir}api/v1/auth/register/POST/spec.adoc[opts=optional]
@@ -836,7 +836,7 @@ El password se comprueba contra las filtraciones públicas de Have I Been Pwned 
 
 ===== Return Type
 
-<<AuthResponse>>
+<<RegistroResponse>>
 
 
 ===== Content Type
@@ -851,9 +851,9 @@ El password se comprueba contra las filtraciones públicas de Have I Been Pwned 
 | Code | Message | Datatype
 
 
-| 201
-| Usuario creado; sesión emitida
-|  <<AuthResponse>>
+| 202
+| Registro recibido (respuesta idéntica si el email ya estaba registrado)
+|  <<RegistroResponse>>
 
 
 | 400
@@ -862,7 +862,7 @@ El password se comprueba contra las filtraciones públicas de Have I Been Pwned 
 
 
 | 409
-| Email ya registrado
+| Conflicto de integridad ajeno al email (no depende de su existencia; nunca revela si el email estaba registrado)
 |  <<ProblemDetail>>
 
 
@@ -2647,6 +2647,89 @@ ifdef::internal-generation[]
 ===== Implementation
 
 // markup not found, no include::{specDir}api/v1/admin/mercado/actualizar/POST/implementation.adoc[opts=optional]
+
+
+endif::internal-generation[]
+
+
+[.MtricasAdmin]
+=== MtricasAdmin
+
+
+[.obtenerMetricas]
+==== obtenerMetricas
+
+`GET /api/v1/admin/metricas`
+
+Obtiene las métricas globales del sistema
+
+===== Description
+
+Conteos baratos para el panel del backoffice: notificaciones del outbox por estado (`PENDIENTE`/`ENVIADA`/`FALLIDA`), solicitudes por estado (`NUEVA`/`CERRADA`), alertas de búsqueda activas, inmuebles totales y borrados lógicamente, y usuarios totales. `generadoEn` marca el instante del cómputo (ISO-8601).
+
+
+// markup not found, no include::{specDir}api/v1/admin/metricas/GET/spec.adoc[opts=optional]
+
+
+
+===== Parameters
+
+
+
+
+
+
+
+===== Return Type
+
+<<MetricasAdminResponse>>
+
+
+===== Content Type
+
+* */*
+
+===== Responses
+
+.HTTP Response Codes
+[cols="2,3,1"]
+|===
+| Code | Message | Datatype
+
+
+| 200
+| Conteos del sistema
+|  <<MetricasAdminResponse>>
+
+
+| 401
+| Sin token
+|  <<ProblemDetail>>
+
+
+| 403
+| Token sin rol ADMIN
+|  <<ProblemDetail>>
+
+|===
+
+===== Samples
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/metricas/GET/http-request.adoc[opts=optional]
+
+
+// markup not found, no include::{snippetDir}api/v1/admin/metricas/GET/http-response.adoc[opts=optional]
+
+
+
+// file not found, no * wiremock data link :api/v1/admin/metricas/GET/GET.json[]
+
+
+ifdef::internal-generation[]
+===== Implementation
+
+// markup not found, no include::{specDir}api/v1/admin/metricas/GET/implementation.adoc[opts=optional]
 
 
 endif::internal-generation[]
@@ -5061,6 +5144,91 @@ Precios oficiales del mercado de la zona de un municipio
 
 
 
+[#MetricasAdminResponse]
+=== _MetricasAdminResponse_ 
+
+Conteos globales del sistema para el panel del backoffice
+
+
+[.fields-MetricasAdminResponse]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| notificacionesPendientes
+| 
+| 
+|   Long  
+| Notificaciones del outbox en estado PENDIENTE (por entregar)
+| int64    
+
+| notificacionesEnviadas
+| 
+| 
+|   Long  
+| Notificaciones del outbox en estado ENVIADA
+| int64    
+
+| notificacionesFallidas
+| 
+| 
+|   Long  
+| Notificaciones del outbox en estado FALLIDA
+| int64    
+
+| solicitudesNuevas
+| 
+| 
+|   Long  
+| Solicitudes de presupuesto en estado NUEVA
+| int64    
+
+| solicitudesCerradas
+| 
+| 
+|   Long  
+| Solicitudes de presupuesto en estado CERRADA
+| int64    
+
+| alertasActivas
+| 
+| 
+|   Long  
+| Alertas de búsqueda activas
+| int64    
+
+| inmueblesTotales
+| 
+| 
+|   Long  
+| Total de inmuebles, borrados lógicos incluidos
+| int64    
+
+| inmueblesEliminados
+| 
+| 
+|   Long  
+| Inmuebles borrados lógicamente (eliminado_en no nulo)
+| int64    
+
+| usuariosTotales
+| 
+| 
+|   Long  
+| Total de usuarios registrados
+| int64    
+
+| generadoEn
+| 
+| 
+|   Date  
+| Instante ISO-8601 en que se calcularon los conteos
+| date-time    
+
+|===
+
+
+
 [#OAuth2TokenRequest]
 === _OAuth2TokenRequest_ 
 
@@ -5451,6 +5619,28 @@ Datos de registro de un usuario
 | 
 |   String  
 | Contraseña: 8-72 caracteres
+|     
+
+|===
+
+
+
+[#RegistroResponse]
+=== _RegistroResponse_ 
+
+
+
+
+[.fields-RegistroResponse]
+[cols="2,1,1,2,4,1"]
+|===
+| Field Name| Required| Nullable | Type| Description | Format
+
+| mensaje
+| 
+| 
+|   String  
+| 
 |     
 
 |===

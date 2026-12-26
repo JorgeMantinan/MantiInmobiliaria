@@ -6,7 +6,6 @@ import es.manti.usuarios.domain.CodigoInvalidoException;
 import es.manti.usuarios.domain.CredencialesInvalidasException;
 import es.manti.usuarios.domain.CuentaGoogleConflictivaException;
 import es.manti.usuarios.domain.CuentaGoogleSinVerificarException;
-import es.manti.usuarios.domain.EmailYaRegistradoException;
 import es.manti.usuarios.domain.PasswordComprometidoException;
 import es.manti.usuarios.domain.PasswordResetInvalidoException;
 import es.manti.usuarios.domain.TokenInvalidoException;
@@ -46,8 +45,12 @@ public class UsuarioErrorAdvice {
                 "No autenticado", e.getMessage(), request);
     }
 
-    /** 409: email ya registrado o cuenta de Google vinculada a otro usuario. */
-    @ExceptionHandler({EmailYaRegistradoException.class, CuentaGoogleConflictivaException.class})
+    /**
+     * 409: cuenta de Google vinculada a OTRO google_id (no es un oráculo de
+     * emails: sólo se dispara quien ya controla la identidad de Google con
+     * ese email; el flujo OAuth lo devuelve como redirect, no como JSON).
+     */
+    @ExceptionHandler(CuentaGoogleConflictivaException.class)
     public ProblemDetail conflicto(AuthException e, HttpServletRequest request) {
         return Problems.crear(HttpStatus.CONFLICT, "conflicto",
                 "Conflicto", e.getMessage(), request);

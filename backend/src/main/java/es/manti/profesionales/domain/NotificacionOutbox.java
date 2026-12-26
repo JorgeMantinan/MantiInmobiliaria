@@ -91,9 +91,10 @@ public class NotificacionOutbox {
      * tienen IP) y en las anteriores a V17 — a esas sólo les aplica el tope
      * global. Dato PII: sólo se usa internamente y jamás se loguea.
      *
-     * <p><b>Retención</b>: debería limpiarse con la purga del outbox cuando
-     * exista un job de purga; hoy el outbox no tiene purga (known limitation
-     * del issue #143), así que la IP vive mientras viva la fila.</p>
+     * <p><b>Retención</b>: la cierra {@link NotificacionOutboxPurgaService},
+     * que borra las filas terminadas fuera de retención — la IP se va con la
+     * fila (no se anonimiza a medias). Antes de ese job la IP vivía mientras
+     * viviera la fila (known limitation del issue #143).</p>
      */
     @Column(name = "origen_ip", length = 45)
     private String origenIp;
