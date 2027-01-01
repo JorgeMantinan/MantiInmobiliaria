@@ -1,0 +1,52 @@
+# DAST: analisis dinamico con OWASP ZAP contra el sitio EN PRODUCCION.
+#
+# - baseline = barrido PASIVO (abre la web como un usuario y observa): no
+#   ataca, no envia payloads, asi que es seguro contra el deploy real.
+#   Busca cabeceras ausentes, cookies sin flags, contenido mixto, errores
+#   filtrados, etc.
+# - Se ejecuta semanalmente y a demanda (workflow_dispatch). La primera
+#   corrida sirve de linea base: los hallazgos esperados se anotan en
+#   .zap/rules.tsv para que solo salte lo nuevo.
+name: DAST (OWASP ZAP)
+
+on:
+  schedule:
+    - cron: '51 4 * * 1' # lunes, fuera de la ventana de backup (dom 03:00)
+  workflow_dispatch:
+
+# Permisos minimos del token del workflow
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    name: Baseline (produccion)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Comprobar que la app responde
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -L --max-time 60 'https://mantiinmobiliaria.vercel.app')
+          echo "GET https://mantiinmobiliaria.vercel.app => $code"
+          test "$code" -ge 200 -a "$code" -lt 400
+
+      - name: ZAP baseline scan
+        uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+        with:
+          target: 'https://mantiinmobiliaria.vercel.app'
+          rules_file_name: '.zap/rules.tsv'
+          # Sin issues de GitHub: el resultado vive en el log del run y en el
+          # artefacto de abajo (los runs programados no deben abrir issues).
+          allow_issue_writing: 'false'
+
+      - name: Subir informe ZAP
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap-baseline
+          path: '**/report*'
+          if-no-files-found: warn
+          retention-days: 30
